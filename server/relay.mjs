@@ -2,12 +2,12 @@ import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 4174);
 const HOST = process.env.HOST || "127.0.0.1";
-const GRACE_MS = 5 * 60 * 1000;
+const GRACE_MS = 15 * 60 * 1000;
 const MAX_ROOM_UPDATES = 400;
 
 /**
  * Ephemeral RAM-only WebSocket relay + WebRTC signalling broker for Orbit Planets.
- * Stores no messages or state on disk; auto-purges empty rooms after the 5-minute grace window.
+ * Stores no messages or state on disk; auto-purges empty rooms after the 15-minute grace window.
  */
 const rooms = new Map();
 

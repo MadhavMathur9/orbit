@@ -121,11 +121,11 @@ flowchart TB
 ## 4. Deep Dive into Key Subsystems
 
 ### 4.1 Real-Time Sync Flow: WebSocket Relay + Redis Pub/Sub + SQLite WAL
-- **Current Implementation:** Single-node RAM-only WebSocket relay (`server/relay.mjs`) with a bounded ring buffer (`MAX_ROOM_UPDATES = 400`) and a `5-minute` empty-room auto-purge (`GRACE_MS = 300,000 ms`).
+- **Current Implementation:** Single-node RAM-only WebSocket relay (`server/relay.mjs`) with a bounded ring buffer (`MAX_ROOM_UPDATES = 400`) and a `15-minute` empty-room auto-purge (`GRACE_MS = 900,000 ms`).
 - **Production Scale-Out (Multi-Pod on ECS + Redis):**
   1. **ALB** routes WebSocket connections using sticky routing / `planetSlug` affinity so most peers in a room land on the same relay pod.
   2. When peers in the same Planet land on *different* ECS pods (e.g., during autoscaling or multi-AZ failover), pods publish binary Yjs deltas to **Redis Pub/Sub** channel `planet:<slug>:deltas`.
-  3. **Ephemereal Private Planets** stay strictly in RAM + Redis Pub/Sub and auto-expire `5 minutes` after the last peer leaves (zero Postgres/S3 footprint).
+  3. **Ephemereal Private Planets** stay strictly in RAM + Redis Pub/Sub and auto-expire `15 minutes` after the last peer leaves (zero Postgres/S3 footprint).
   4. **Persistent Saved Planets** append deltas to a local **SQLite WAL** on the relay pod (sub-millisecond durability) and publish a `planet.checkpoint` event to **RabbitMQ** every 60s or on room idle.
 
 ```mermaid
@@ -237,7 +237,7 @@ planet_snapshots (
 
 | Room Lifecycle | Browser (SQLite / IDB) | ECS Relay + Redis | RabbitMQ -> S3 & PostgreSQL |
 | :--- | :--- | :--- | :--- |
-| **Private Ephemeral (Default, No Sign-In)** | Local cache (clearable on demand) | RAM + Redis Pub/Sub (purged `5 min` after empty) | **None** |
+| **Private Ephemeral (Default, No Sign-In)** | Local cache (clearable on demand) | RAM + Redis Pub/Sub (purged `15 min` after empty) | **None** |
 | **Saved Persistent (Signed-In Opt-In)** | Local offline mirror | RAM + SQLite WAL + Redis Pub/Sub | Async `planet.checkpoint` -> Encrypted S3 + RDS metadata |
 | **Published to Explore (Selective)** | Local cache | Live room state (if active) | Async `planet.publish` -> Public RDS index + CloudFront; **Private Chat excluded by default** |
 

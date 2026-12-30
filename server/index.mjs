@@ -26,7 +26,7 @@ const DIST_DIR = path.resolve(ROOT_DIR, "dist");
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || "0.0.0.0";
-const GRACE_MS = 5 * 60 * 1000;
+const GRACE_MS = 15 * 60 * 1000;
 const MAX_ROOM_UPDATES = 400;
 const COMPACT_THRESHOLD = 60;
 const MAX_WS_PAYLOAD_BYTES = 256 * 1024;
