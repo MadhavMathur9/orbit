@@ -4,7 +4,7 @@
 	}
 }
 
-13-201-166-164.sslip.io {
+orbit.13-201-166-164.sslip.io {
 	@compressible {
 		not path /api/gemini/*
 	}
@@ -17,6 +17,10 @@
 	}
 }
 
+13-201-166-164.sslip.io {
+	redir https://orbit.13-201-166-164.sslip.io{uri} permanent
+}
+
 :80 {
-	redir https://13-201-166-164.sslip.io{uri} permanent
+	redir https://orbit.13-201-166-164.sslip.io{uri} permanent
 }
