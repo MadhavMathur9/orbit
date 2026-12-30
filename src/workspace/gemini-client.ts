@@ -59,6 +59,47 @@ export async function streamGeminiResponse(opts: {
   onThought?: (delta: string, fullThought: string) => void;
   onDelta?: (delta: string, fullText: string) => void;
 }): Promise<{ text: string; thought: string; interactionId: string }> {
+  const maxAttempts = 2;
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let emitted = false;
+    try {
+      return await streamGeminiOnce({
+        ...opts,
+        onThought: (d, full) => {
+          emitted = true;
+          opts.onThought?.(d, full);
+        },
+        onDelta: (d, full) => {
+          emitted = true;
+          opts.onDelta?.(d, full);
+        },
+      });
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient =
+        err instanceof TypeError || /network error|failed to fetch|load failed/i.test(msg);
+      if (attempt < maxAttempts && !emitted && isTransient && !opts.signal?.aborted) {
+        await new Promise((r) => window.setTimeout(r, 400));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+async function streamGeminiOnce(opts: {
+  prompt: string;
+  systemInstruction?: string;
+  previousInteractionId?: string;
+  history?: GeminiHistoryTurn[];
+  model?: GeminiModelId;
+  signal?: AbortSignal;
+  onThought?: (delta: string, fullThought: string) => void;
+  onDelta?: (delta: string, fullText: string) => void;
+}): Promise<{ text: string; thought: string; interactionId: string }> {
   const model = opts.model || getSavedGeminiModel();
   const traceId = createClientTraceId();
   const t0 = performance.now();

@@ -62,7 +62,7 @@ const CSP_HEADER = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data: https://fonts.gstatic.com https://esm.sh",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
   "connect-src 'self' ws: wss: https://api.audius.co https://*.audius.co https://fonts.googleapis.com https://fonts.gstatic.com",

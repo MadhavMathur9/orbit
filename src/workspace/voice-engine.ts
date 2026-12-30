@@ -1,3 +1,4 @@
+import { recordBreadcrumb, recordClientDiagnostic } from "../observability.ts";
 import type { OrbitSyncClient, PeerPresence, RtcSignalMessage } from "./sync-client.ts";
 
 export interface VoiceState {
@@ -16,8 +17,19 @@ export interface VoiceState {
 type VoiceListener = (state: VoiceState) => void;
 
 const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ],
+  iceCandidatePoolSize: 4,
 };
+
+interface WebAudioFallbackNode {
+  source: MediaStreamAudioSourceNode;
+  gain: GainNode;
+}
 
 export class OrbitVoiceEngine {
   private readonly sync: OrbitSyncClient;
@@ -37,8 +49,15 @@ export class OrbitVoiceEngine {
   private localStream: MediaStream | null = null;
   private pcs = new Map<string, RTCPeerConnection>();
   private audioEls = new Map<string, HTMLAudioElement>();
+  private remoteStreams = new Map<string, MediaStream>();
+  private fallbackNodes = new Map<string, WebAudioFallbackNode>();
+  private pendingIce = new Map<string, RTCIceCandidateInit[]>();
+  private makingOffer = new Set<string>();
+  private iceRestarted = new Set<string>();
   private audioCtx: AudioContext | null = null;
+  private playbackCtx: AudioContext | null = null;
   private vadTimer = 0;
+  private unlockHandlerAttached = false;
 
   private listeners = new Set<VoiceListener>();
   private speakingListeners = new Set<(speaking: boolean) => void>();
@@ -71,6 +90,40 @@ export class OrbitVoiceEngine {
     for (const cb of this.listeners) cb(this.state);
   }
 
+  /** Synchronously unlock an AudioContext inside the user's tap/click gesture (critical for mobile). */
+  private unlockPlaybackContext(): void {
+    try {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      if (!this.playbackCtx || this.playbackCtx.state === "closed") {
+        this.playbackCtx = new Ctx();
+      }
+      if (this.playbackCtx.state === "suspended") {
+        void this.playbackCtx.resume().catch(() => {});
+      }
+    } catch {
+      // ignore unsupported AudioContext
+    }
+  }
+
+  private attachGestureAutoUnlock = (): void => {
+    if (this.unlockHandlerAttached || typeof document === "undefined") return;
+    this.unlockHandlerAttached = true;
+    const onGesture = () => {
+      this.unlockHandlerAttached = false;
+      document.removeEventListener("pointerdown", onGesture, true);
+      document.removeEventListener("touchstart", onGesture, true);
+      document.removeEventListener("click", onGesture, true);
+      this.unlockPlaybackContext();
+      void this.unlockRemoteAudio();
+    };
+    document.addEventListener("pointerdown", onGesture, true);
+    document.addEventListener("touchstart", onGesture, true);
+    document.addEventListener("click", onGesture, true);
+  };
+
   async refreshDevices(): Promise<void> {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
@@ -83,6 +136,10 @@ export class OrbitVoiceEngine {
   }
 
   async joinVoice(deviceId?: string): Promise<void> {
+    // Unlock playback AudioContext synchronously inside user click/tap gesture before any await
+    this.unlockPlaybackContext();
+    recordBreadcrumb("voice", "Joining voice call");
+
     let stream: MediaStream | null = null;
     let listenOnly = false;
     let statusNote = "Voice live";
@@ -130,14 +187,15 @@ export class OrbitVoiceEngine {
     if (stream) {
       this.startVad(stream);
       void this.refreshDevices();
-      for (const pc of this.pcs.values()) {
-        for (const track of stream.getAudioTracks()) {
-          pc.addTrack(track, stream);
+      for (const [remoteId, pc] of this.pcs.entries()) {
+        const added = this.attachLocalTracks(pc);
+        if (added) {
+          void this.renegotiatePeer(remoteId, pc);
         }
       }
     }
 
-    // Negotiate with existing voice peers
+    // Negotiate with all existing voice peers
     for (const peer of this.sync.peers) {
       if (peer.peerId !== this.sync.localPeerId && peer.inVoice) {
         await this.connectPeer(peer.peerId);
@@ -152,17 +210,20 @@ export class OrbitVoiceEngine {
       this.localStream = null;
     }
     if (this.audioCtx) {
-      void this.audioCtx.close();
+      void this.audioCtx.close().catch(() => {});
       this.audioCtx = null;
     }
-    for (const pc of this.pcs.values()) pc.close();
-    this.pcs.clear();
-    for (const el of this.audioEls.values()) {
-      el.pause();
-      el.srcObject = null;
-      el.remove();
+    for (const peerId of Array.from(this.pcs.keys())) {
+      this.cleanupPeer(peerId);
     }
-    this.audioEls.clear();
+    this.pcs.clear();
+    this.pendingIce.clear();
+    this.makingOffer.clear();
+    this.iceRestarted.clear();
+    if (this.playbackCtx) {
+      void this.playbackCtx.close().catch(() => {});
+      this.playbackCtx = null;
+    }
 
     this.sync.updatePresence({ inVoice: false, speaking: false, muted: false });
     this.patchState({
@@ -173,6 +234,38 @@ export class OrbitVoiceEngine {
       statusNote: "",
     });
     for (const cb of this.speakingListeners) cb(false);
+  }
+
+  private cleanupPeer(peerId: string): void {
+    const pc = this.pcs.get(peerId);
+    if (pc) {
+      pc.onicecandidate = null;
+      pc.ontrack = null;
+      pc.oniceconnectionstatechange = null;
+      pc.close();
+      this.pcs.delete(peerId);
+    }
+    const el = this.audioEls.get(peerId);
+    if (el) {
+      el.pause();
+      el.srcObject = null;
+      el.remove();
+      this.audioEls.delete(peerId);
+    }
+    const fb = this.fallbackNodes.get(peerId);
+    if (fb) {
+      try {
+        fb.source.disconnect();
+        fb.gain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.fallbackNodes.delete(peerId);
+    }
+    this.remoteStreams.delete(peerId);
+    this.pendingIce.delete(peerId);
+    this.makingOffer.delete(peerId);
+    this.iceRestarted.delete(peerId);
   }
 
   setForceMuted(forced: boolean): void {
@@ -223,29 +316,43 @@ export class OrbitVoiceEngine {
     for (const el of this.audioEls.values()) {
       el.muted = nextDeafened;
     }
+    for (const fb of this.fallbackNodes.values()) {
+      fb.gain.gain.value = nextDeafened ? 0 : 1;
+    }
     this.patchState({ deafened: nextDeafened });
   }
 
   async unlockRemoteAudio(): Promise<void> {
+    this.unlockPlaybackContext();
     let anyBlocked = false;
-    for (const el of this.audioEls.values()) {
+    for (const [peerId, el] of this.audioEls.entries()) {
+      el.muted = this.state.deafened;
       try {
         await el.play();
+        // If native <audio> unlocked cleanly, mute any Web Audio fallback to prevent double audio
+        const fb = this.fallbackNodes.get(peerId);
+        if (fb) fb.gain.gain.value = 0;
       } catch {
         anyBlocked = true;
       }
     }
     this.patchState({ autoplayBlocked: anyBlocked });
+    if (anyBlocked) this.attachGestureAutoUnlock();
   }
 
   private startVad(stream: MediaStream): void {
     window.clearInterval(this.vadTimer);
-    if (this.audioCtx) void this.audioCtx.close();
+    if (this.audioCtx) void this.audioCtx.close().catch(() => {});
 
     try {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctx();
       this.audioCtx = ctx;
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -272,19 +379,57 @@ export class OrbitVoiceEngine {
 
   private handlePeersChanged(peers: PeerPresence[]): void {
     if (!this.state.joined) return;
-    const activeIds = new Set(peers.filter((p) => p.inVoice).map((p) => p.peerId));
-    for (const [peerId, pc] of this.pcs.entries()) {
+    const activeVoicePeers = peers.filter((p) => p.inVoice && p.peerId !== this.sync.localPeerId);
+    const activeIds = new Set(activeVoicePeers.map((p) => p.peerId));
+
+    for (const peerId of Array.from(this.pcs.keys())) {
       if (!activeIds.has(peerId)) {
-        pc.close();
-        this.pcs.delete(peerId);
-        const el = this.audioEls.get(peerId);
-        if (el) {
-          el.pause();
-          el.srcObject = null;
-          el.remove();
-          this.audioEls.delete(peerId);
-        }
+        this.cleanupPeer(peerId);
       }
+    }
+
+    // Deterministic initiation: if a peer is in voice and we have no PC yet,
+    // the lexicographically smaller peerId initiates so late presence updates always converge.
+    for (const peer of activeVoicePeers) {
+      if (!this.pcs.has(peer.peerId) && this.sync.localPeerId < peer.peerId) {
+        void this.connectPeer(peer.peerId);
+      }
+    }
+  }
+
+  /** Attaches local audio tracks to a PeerConnection without duplicating senders. */
+  private attachLocalTracks(pc: RTCPeerConnection): boolean {
+    if (!this.localStream) return false;
+    const existingTrackIds = new Set(
+      pc
+        .getSenders()
+        .map((s) => s.track?.id)
+        .filter((id): id is string => Boolean(id))
+    );
+    let added = false;
+    for (const track of this.localStream.getAudioTracks()) {
+      if (!existingTrackIds.has(track.id)) {
+        pc.addTrack(track, this.localStream);
+        added = true;
+      }
+    }
+    return added;
+  }
+
+  private attachWebAudioFallback(remoteId: string, stream: MediaStream): void {
+    if (!this.playbackCtx || this.fallbackNodes.has(remoteId)) return;
+    try {
+      if (this.playbackCtx.state === "suspended") {
+        void this.playbackCtx.resume().catch(() => {});
+      }
+      const source = this.playbackCtx.createMediaStreamSource(stream);
+      const gain = this.playbackCtx.createGain();
+      gain.gain.value = this.state.deafened ? 0 : 1;
+      source.connect(gain);
+      gain.connect(this.playbackCtx.destination);
+      this.fallbackNodes.set(remoteId, { source, gain });
+    } catch {
+      // ignore if Web Audio stream routing unsupported
     }
   }
 
@@ -294,12 +439,7 @@ export class OrbitVoiceEngine {
 
     pc = new RTCPeerConnection(RTC_CONFIG);
     this.pcs.set(remoteId, pc);
-
-    if (this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
-      }
-    }
+    this.attachLocalTracks(pc);
 
     pc.onicecandidate = (e) => {
       if (e.candidate) {
@@ -307,39 +447,113 @@ export class OrbitVoiceEngine {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      const state = pc?.iceConnectionState;
+      recordBreadcrumb("voice-ice", `${remoteId.slice(0, 6)}: ${state}`);
+      if (state === "connected" || state === "completed") {
+        this.iceRestarted.delete(remoteId);
+      } else if (state === "failed" && !this.iceRestarted.has(remoteId)) {
+        this.iceRestarted.add(remoteId);
+        recordClientDiagnostic({
+          code: "ORBIT_VOICE_ICE_FAILED",
+          severity: "warn",
+          subsystem: "webrtc-voice",
+          sourceFile: "src/workspace/voice-engine.ts",
+          summary: `ICE connection failed with peer ${remoteId.slice(0, 6)}; attempting ICE restart.`,
+          rootCause: "Peer NAT traversal failed over STUN (possible symmetric mobile carrier CGNAT).",
+          remediation: [
+            "Automatic ICE restart is triggered once.",
+            "If on strict cellular CGNAT, configure a TURN server in RTC_CONFIG.",
+          ],
+        });
+        window.setTimeout(() => {
+          const livePc = this.pcs.get(remoteId);
+          if (livePc && livePc.iceConnectionState === "failed") {
+            void this.renegotiatePeer(remoteId, livePc, true);
+          }
+        }, 1200);
+      }
+    };
+
     pc.ontrack = (e) => {
-      const stream = e.streams[0];
-      if (!stream) return;
+      const stream = e.streams[0] || new MediaStream([e.track]);
+      this.remoteStreams.set(remoteId, stream);
+      recordBreadcrumb("voice-track", `Received remote ${e.track.kind} from ${remoteId.slice(0, 6)}`);
+
       let audio = this.audioEls.get(remoteId);
       if (!audio) {
         audio = document.createElement("audio");
         audio.autoplay = true;
+        audio.setAttribute("playsinline", "");
+        audio.setAttribute("webkit-playsinline", "");
+        (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
         audio.muted = this.state.deafened;
         audio.srcObject = stream;
-        audio.style.display = "none";
+        // Avoid display:none which causes some mobile browsers to skip remote audio decoding
+        audio.style.position = "fixed";
+        audio.style.width = "1px";
+        audio.style.height = "1px";
+        audio.style.opacity = "0";
+        audio.style.pointerEvents = "none";
         document.body.appendChild(audio);
         this.audioEls.set(remoteId, audio);
       } else {
         audio.srcObject = stream;
       }
-      void audio.play().catch(() => {
-        this.patchState({ autoplayBlocked: true });
-      });
+
+      void audio
+        .play()
+        .then(() => {
+          const fb = this.fallbackNodes.get(remoteId);
+          if (fb) fb.gain.gain.value = 0;
+        })
+        .catch(() => {
+          // Mobile autoplay blocked <audio>.play(): route through gesture-unlocked AudioContext + auto-unlock on next tap
+          this.attachWebAudioFallback(remoteId, stream);
+          this.patchState({ autoplayBlocked: true });
+          this.attachGestureAutoUnlock();
+        });
     };
 
     return pc;
   }
 
+  private async flushPendingIce(remoteId: string, pc: RTCPeerConnection): Promise<void> {
+    const queued = this.pendingIce.get(remoteId);
+    if (!queued || queued.length === 0) return;
+    this.pendingIce.delete(remoteId);
+    for (const cand of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {
+        // ignore stale candidate
+      }
+    }
+  }
+
+  private async renegotiatePeer(
+    remoteId: string,
+    pc: RTCPeerConnection,
+    iceRestart = false
+  ): Promise<void> {
+    if (this.makingOffer.has(remoteId)) return;
+    this.makingOffer.add(remoteId);
+    try {
+      const offer = await pc.createOffer({ offerToReceiveAudio: true, iceRestart });
+      if (pc.signalingState !== "stable") return;
+      await pc.setLocalDescription(offer);
+      this.sync.sendRtcSignal(remoteId, "rtc-offer", pc.localDescription || offer);
+    } catch {
+      // ignore offer errors
+    } finally {
+      this.makingOffer.delete(remoteId);
+    }
+  }
+
   private async connectPeer(remoteId: string): Promise<void> {
     if (this.pcs.has(remoteId)) return;
     const pc = this.ensurePeerConnection(remoteId);
-    try {
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
-      await pc.setLocalDescription(offer);
-      this.sync.sendRtcSignal(remoteId, "rtc-offer", offer);
-    } catch {
-      // ignore offer errors
-    }
+    await this.renegotiatePeer(remoteId, pc, false);
   }
 
   private async handleRtcSignal(msg: RtcSignalMessage): Promise<void> {
@@ -349,24 +563,44 @@ export class OrbitVoiceEngine {
       if (msg.type === "rtc-offer") {
         const desc = msg.payload as RTCSessionDescriptionInit;
         const polite = this.sync.localPeerId < msg.from;
-        if (pc.signalingState !== "stable" && !polite) return;
+        const offerCollision = this.makingOffer.has(msg.from) || pc.signalingState !== "stable";
+
+        if (offerCollision) {
+          if (!polite) return;
+          await pc.setLocalDescription({ type: "rollback" });
+        }
+
         await pc.setRemoteDescription(new RTCSessionDescription(desc));
+        this.attachLocalTracks(pc);
+        await this.flushPendingIce(msg.from, pc);
+
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        this.sync.sendRtcSignal(msg.from, "rtc-answer", answer);
+        this.sync.sendRtcSignal(msg.from, "rtc-answer", pc.localDescription || answer);
       } else if (msg.type === "rtc-answer") {
         const desc = msg.payload as RTCSessionDescriptionInit;
         if (pc.signalingState === "have-local-offer") {
           await pc.setRemoteDescription(new RTCSessionDescription(desc));
+          await this.flushPendingIce(msg.from, pc);
         }
       } else if (msg.type === "rtc-ice") {
         const cand = msg.payload as RTCIceCandidateInit;
-        if (cand) {
-          await pc.addIceCandidate(new RTCIceCandidate(cand));
+        if (!cand) return;
+        if (!pc.remoteDescription || !pc.remoteDescription.type) {
+          const list = this.pendingIce.get(msg.from) || [];
+          if (list.length < 64) {
+            list.push(cand);
+            this.pendingIce.set(msg.from, list);
+          }
+          return;
         }
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
       }
-    } catch {
-      // ignore signalling mismatch
+    } catch (err) {
+      recordBreadcrumb(
+        "voice-signal-err",
+        `${msg.type} from ${msg.from.slice(0, 6)}: ${err instanceof Error ? err.message : "err"}`
+      );
     }
   }
 

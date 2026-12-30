@@ -1,19 +1,22 @@
 {
-	auto_https off
+	servers {
+		protocols h1 h2
+	}
 }
 
-:80 {
-	encode zstd gzip
-
-	# When ORBIT_ORIGIN_VERIFY_SECRET is set on EC2, require CloudFront's custom header
-	@missing_origin_secret {
-		expression `{env.ORBIT_ORIGIN_VERIFY_SECRET} != "" && {http.request.header.X-Origin-Verify} != {env.ORBIT_ORIGIN_VERIFY_SECRET}`
+13-201-166-164.sslip.io {
+	@compressible {
+		not path /api/gemini/*
 	}
-	respond @missing_origin_secret "Forbidden" 403
+	encode @compressible zstd gzip
 
 	reverse_proxy orbit:8080 {
 		flush_interval -1
 		header_up X-Real-IP {remote_host}
 		header_up X-Forwarded-Proto https
 	}
+}
+
+:80 {
+	redir https://13-201-166-164.sslip.io{uri} permanent
 }

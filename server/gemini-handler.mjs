@@ -317,14 +317,26 @@ export function attachGeminiMiddleware(middlewares, hooks = {}) {
         if (!res.writableEnded) clientClosed = true;
       });
 
-      let responseChars = 0;
+      const keepaliveTimer = setInterval(() => {
+        if (!clientClosed && !res.writableEnded) {
+          try {
+            res.write(": ping\n\n");
+          } catch {
+            clientClosed = true;
+          }
+        }
+      }, 10_000);
 
-      try {
+      let responseChars = 0;
+      let emittedAny = false;
+      let activeModel = model;
+
+      const runStreamWithModel = async (targetModel) => {
         if (isVertexExpressKey()) {
           const ai = new GoogleGenAI({ vertexai: true, apiKey });
           const contents = buildGenerateContentHistory(history, prompt);
           const stream = await ai.models.generateContentStream({
-            model,
+            model: targetModel,
             contents,
             config: systemInstruction ? { systemInstruction } : undefined,
           });
@@ -333,6 +345,7 @@ export function attachGeminiMiddleware(middlewares, hooks = {}) {
             if (clientClosed) break;
             const textChunk = typeof chunk?.text === "string" ? chunk.text : "";
             if (textChunk) {
+              emittedAny = true;
               responseChars += textChunk.length;
               writeSseEvent(res, "delta", { text: textChunk });
             }
@@ -342,81 +355,110 @@ export function attachGeminiMiddleware(middlewares, hooks = {}) {
             writeSseEvent(res, "done", { interactionId: "", traceId });
             res.end();
           }
-        } else {
-          const ai = new GoogleGenAI({ apiKey });
-          const thinkingCfg = {
-            thinking_level: "medium",
-            thinking_summaries: "auto",
-          };
-          let stream;
+          return;
+        }
+
+        const ai = new GoogleGenAI({ apiKey });
+        const thinkingCfg = {
+          thinking_level: "medium",
+          thinking_summaries: "auto",
+        };
+        let stream;
+        try {
+          stream = await ai.interactions.create({
+            model: targetModel,
+            input: prompt,
+            ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
+            ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
+            generation_config: thinkingCfg,
+            stream: true,
+          });
+        } catch {
           try {
             stream = await ai.interactions.create({
-              model,
+              model: targetModel,
               input: prompt,
               ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-              ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
               generation_config: thinkingCfg,
               stream: true,
             });
           } catch {
-            try {
-              stream = await ai.interactions.create({
-                model,
-                input: prompt,
-                ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-                generation_config: thinkingCfg,
-                stream: true,
-              });
-            } catch {
-              stream = await ai.interactions.create({
-                model,
-                input: prompt,
-                ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-                ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
-                stream: true,
-              });
+            stream = await ai.interactions.create({
+              model: targetModel,
+              input: prompt,
+              ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
+              ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
+              stream: true,
+            });
+          }
+        }
+
+        let interactionId = "";
+        for await (const event of stream) {
+          if (clientClosed) break;
+          if (event && typeof event === "object") {
+            const maybeId = event.interaction?.id || event.interaction_id || "";
+            if (typeof maybeId === "string" && maybeId) {
+              interactionId = maybeId;
             }
           }
-
-          let interactionId = "";
-          for await (const event of stream) {
-            if (clientClosed) break;
-            if (event && typeof event === "object") {
-              const maybeId = event.interaction?.id || event.interaction_id || "";
-              if (typeof maybeId === "string" && maybeId) {
-                interactionId = maybeId;
+          if (event?.event_type === "step.delta" || event?.event_type === "content.delta") {
+            if (
+              event.delta?.type === "thought_summary" ||
+              event.delta?.type === "thought"
+            ) {
+              const content = event.delta.content;
+              const thoughtChunk =
+                typeof content === "string"
+                  ? content
+                  : typeof content?.text === "string"
+                    ? content.text
+                    : typeof event.delta.text === "string"
+                      ? event.delta.text
+                      : "";
+              if (thoughtChunk) {
+                emittedAny = true;
+                writeSseEvent(res, "thought", { text: thoughtChunk });
               }
-            }
-            if (event?.event_type === "step.delta" || event?.event_type === "content.delta") {
-              if (
-                event.delta?.type === "thought_summary" ||
-                event.delta?.type === "thought"
-              ) {
-                const content = event.delta.content;
-                const thoughtChunk =
-                  typeof content === "string"
-                    ? content
-                    : typeof content?.text === "string"
-                      ? content.text
-                      : typeof event.delta.text === "string"
-                        ? event.delta.text
-                        : "";
-                if (thoughtChunk) {
-                  writeSseEvent(res, "thought", { text: thoughtChunk });
-                }
-              } else if (event.delta?.type === "text") {
-                const textChunk = event.delta.text ?? "";
-                if (textChunk) {
-                  responseChars += textChunk.length;
-                  writeSseEvent(res, "delta", { text: textChunk });
-                }
+            } else if (event.delta?.type === "text") {
+              const textChunk = event.delta.text ?? "";
+              if (textChunk) {
+                emittedAny = true;
+                responseChars += textChunk.length;
+                writeSseEvent(res, "delta", { text: textChunk });
               }
             }
           }
+        }
 
-          if (!clientClosed) {
-            writeSseEvent(res, "done", { interactionId, traceId });
-            res.end();
+        if (!clientClosed) {
+          writeSseEvent(res, "done", { interactionId, traceId });
+          res.end();
+        }
+      };
+
+      try {
+        try {
+          await runStreamWithModel(activeModel);
+        } catch (primaryErr) {
+          if (!emittedAny && !clientClosed && activeModel !== DEFAULT_MODEL) {
+            obs?.recordDiagnostic(
+              createDiagnostic({
+                code: "ORBIT_AI_MODEL_FALLBACK",
+                severity: "warn",
+                subsystem: "nebula-ai",
+                sourceFile: "server/gemini-handler.mjs",
+                summary: `Model "${activeModel}" unavailable; falling back to "${DEFAULT_MODEL}".`,
+                rootCause: primaryErr instanceof Error ? primaryErr.message : "Primary model failed",
+                remediation: ["Verify tier quota for higher-tier Gemini models."],
+                context: { requestedModel: activeModel, fallbackModel: DEFAULT_MODEL },
+                traceId,
+              })
+            );
+            activeModel = DEFAULT_MODEL;
+            await runStreamWithModel(activeModel);
+          } else {
+            throw primaryErr;
           }
         }
 
@@ -424,7 +466,7 @@ export function attachGeminiMiddleware(middlewares, hooks = {}) {
         obs?.recordLatency("gemini", durationMs);
         void rabbitmq?.publishEvent("nebula.usage", {
           traceId,
-          model,
+          model: activeModel,
           promptChars: prompt.length,
           responseChars,
           durationMs,
@@ -443,12 +485,12 @@ export function attachGeminiMiddleware(middlewares, hooks = {}) {
             "Verify GEMINI_API_KEY validity and model availability.",
             "Check /api/diagnostics for upstream quota or network errors.",
           ],
-          context: { model, promptChars: prompt.length },
+          context: { model: activeModel, promptChars: prompt.length },
           traceId,
           statusCode: 502,
         });
         obs?.recordDiagnostic(diag);
-        if (!clientClosed) {
+        if (!clientClosed && !res.writableEnded) {
           writeSseEvent(res, "error", {
             message: diag.summary,
             code: diag.code,
@@ -458,6 +500,8 @@ export function attachGeminiMiddleware(middlewares, hooks = {}) {
           });
           res.end();
         }
+      } finally {
+        clearInterval(keepaliveTimer);
       }
       return;
     }
