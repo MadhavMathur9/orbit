@@ -10,7 +10,7 @@ COPY public ./public
 COPY src ./src
 COPY server ./server
 
-RUN npx tsc --noEmit && npx vite build
+RUN NODE_OPTIONS="--max-old-space-size=2048" npx tsc --noEmit && NODE_OPTIONS="--max-old-space-size=2048" npx vite build
 
 # Stage 2: Minimal hardened production runtime
 FROM node:22-alpine AS runner
