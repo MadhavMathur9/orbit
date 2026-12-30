@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
@@ -46,6 +47,7 @@
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "ws": "^8.23.4",

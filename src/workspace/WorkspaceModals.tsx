@@ -65,7 +65,8 @@ export function WorkspaceModals({
   if (!modal) return null;
 
   const inviteUrl = `${window.location.origin}/p/${planet.slug}?t=${planet.inviteToken}`;
-  const matrix = buildMatrixCells(inviteUrl, 21);
+  const matrix = buildMatrixCells(inviteUrl);
+  const qrSize = matrix.length;
 
   const handleCopyInvite = async (): Promise<void> => {
     try {
@@ -174,11 +175,19 @@ export function WorkspaceModals({
           </div>
           <div className="ws-modal-body">
             <div className="ws-share-top">
-              <div className="ws-qr-box" aria-label="Visual invite matrix code">
-                <svg viewBox="0 0 21 21" width="96" height="96" shapeRendering="crispEdges">
+              <div className="ws-qr-box" aria-label="Scannable QR code for Planet invite link">
+                <svg
+                  viewBox={`-4 -4 ${qrSize + 8} ${qrSize + 8}`}
+                  width="128"
+                  height="128"
+                  shapeRendering="crispEdges"
+                  role="img"
+                  aria-label={`QR code for ${inviteUrl}`}
+                >
+                  <rect x={-4} y={-4} width={qrSize + 8} height={qrSize + 8} fill="#FFFFFF" />
                   {matrix.map((row, y) =>
                     row.map((cell, x) =>
-                      cell ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" /> : null
+                      cell ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="#040406" /> : null
                     )
                   )}
                 </svg>
