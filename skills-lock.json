@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "react-bits": {
+      "source": "DavidHDev/react-bits",
+      "sourceType": "github",
+      "skillPath": "skills/react-bits/SKILL.md",
+      "computedHash": "37a8362ba196b0476f5e6509f4ae262368b4e8f239da71c3bb763c1cb32ad0b7"
+    }
+  }
+}

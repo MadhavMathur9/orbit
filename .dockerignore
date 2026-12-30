@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+node_modules
+dist
+music
+images
+crates/*/target
+.orbit-data
+evals
+*.log
+*.sqlite*
+*.pem
+*.key
+.agents
+.codex
+Dev Skills Antigravity
