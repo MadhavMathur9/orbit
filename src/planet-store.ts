@@ -67,7 +67,16 @@ const IDENTITY_KEY = "orbit_local_identity";
 const REGISTRY_KEY = "orbit_planets_registry";
 const REPORTS_KEY = "orbit_moderation_reports";
 const SEED_VERSION_KEY = "orbit_seed_version";
-const CURRENT_SEED_VERSION = "2";
+const CURRENT_SEED_VERSION = "3";
+
+const LEGACY_EXAMPLE_SLUGS = new Set([
+  "distributed-systems",
+  "monochrome-ui-kit",
+  "rust-wasm-notes",
+  "ambient-sketch",
+  "ambient-shader-lab",
+  "product-strategy",
+]);
 
 const CALLSIGNS = [
   "Vega-42",
@@ -78,14 +87,7 @@ const CALLSIGNS = [
   "Nova-64",
 ] as const;
 
-export const CURATED_SEED_SLUGS = new Set([
-  "distributed-systems",
-  "monochrome-ui-kit",
-  "rust-wasm-notes",
-  "ambient-sketch",
-  "ambient-shader-lab",
-  "product-strategy",
-]);
+export const CURATED_SEED_SLUGS = new Set<string>();
 
 function randomToken(len = 16): string {
   const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -152,247 +154,7 @@ export function updateLocalCallsign(callsign: string): LocalIdentity {
   return next;
 }
 
-function createCuratedSeeds(now: number): PlanetRecord[] {
-  return [
-    {
-      slug: "distributed-systems",
-      title: "Distributed Systems Study Map",
-      description: "Consensus notes, Raft state transitions, and annotated failure diagrams.",
-      category: "study",
-      visibility: "public",
-      lifecycle: "persistent",
-      knockGate: false,
-      passcode: "",
-      inviteToken: "raft01",
-      ownerHandle: "Orbit Community",
-      hostSecret: "seed-host",
-      persistChat: false,
-      archived: false,
-      createdAt: now - 86400_000 * 3,
-      updatedAt: now - 120_000,
-      activeCount: 6,
-      published: {
-        mode: "live",
-        includeDoc: true,
-        includeBoard: true,
-        includeChat: false,
-        publishedAt: now - 86400_000,
-        summary: "Consensus notes, Raft state transitions, and annotated failure diagrams.",
-        badges: ["DOC", "BOARD"],
-      },
-      starter: {
-        docHeading: "Raft Consensus & Term Elections",
-        docParagraphs: [
-          "Each node runs in one of three states: Follower, Candidate, or Leader. Elections trigger when a randomized election timeout elapses without an AppendEntries heartbeat.",
-          "Split-vote recovery relies on asymmetric backoff timers (150ms–300ms) and monotonic term numbers so stale leaders step down immediately.",
-        ],
-        boardNodes: [
-          { id: "ds-1", type: "rectangle", x: 80, y: 120, width: 160, height: 68, text: "FOLLOWER" },
-          { id: "ds-2", type: "arrow", x: 250, y: 154, width: 70, height: 0 },
-          { id: "ds-3", type: "rectangle", x: 330, y: 120, width: 160, height: 68, text: "CANDIDATE" },
-          { id: "ds-4", type: "arrow", x: 500, y: 154, width: 70, height: 0 },
-          { id: "ds-5", type: "rectangle", x: 580, y: 120, width: 160, height: 68, text: "LEADER" },
-        ],
-      },
-    },
-    {
-      slug: "monochrome-ui-kit",
-      title: "Monochrome UI Grid Kit",
-      description: "Spatial typography rules, wireframe primitives, and dark-surface contrast tokens.",
-      category: "design",
-      visibility: "public",
-      lifecycle: "persistent",
-      knockGate: false,
-      passcode: "",
-      inviteToken: "grid02",
-      ownerHandle: "Orbit Design",
-      hostSecret: "seed-host",
-      persistChat: false,
-      archived: false,
-      createdAt: now - 86400_000 * 5,
-      updatedAt: now - 3600_000 * 4,
-      activeCount: 0,
-      published: {
-        mode: "snapshot",
-        includeDoc: true,
-        includeBoard: true,
-        includeChat: false,
-        publishedAt: now - 86400_000 * 2,
-        summary: "Spatial typography rules, wireframe primitives, and dark-surface contrast tokens.",
-        badges: ["BOARD", "DOC"],
-      },
-      starter: {
-        docHeading: "Monochromatic Contrast Scale",
-        docParagraphs: [
-          "Void ground sits at #040406 while primary workspaces elevate cleanly to #0A0A0C and floating toolbars rest at #141417 with 1px #242429 borders.",
-          "Secondary text uses #A1A1AA for high WCAG AA contrast without visual glare during multi-hour sessions.",
-        ],
-        boardNodes: [
-          { id: "ui-1", type: "rectangle", x: 90, y: 90, width: 220, height: 140, text: "#040406 VOID" },
-          { id: "ui-2", type: "rectangle", x: 350, y: 90, width: 220, height: 140, text: "#141417 SURFACE" },
-        ],
-      },
-    },
-    {
-      slug: "rust-wasm-notes",
-      title: "Rust/WASM Particle Notes",
-      description: "Zero-copy linear memory buffers, radix depth sorting, and WebGL 2.0 shaders.",
-      category: "engineering",
-      visibility: "public",
-      lifecycle: "persistent",
-      knockGate: false,
-      passcode: "",
-      inviteToken: "wasm03",
-      ownerHandle: "Orbit Core",
-      hostSecret: "seed-host",
-      persistChat: false,
-      archived: false,
-      createdAt: now - 86400_000 * 2,
-      updatedAt: now - 90_000,
-      activeCount: 4,
-      published: {
-        mode: "live",
-        includeDoc: true,
-        includeBoard: true,
-        includeChat: false,
-        publishedAt: now - 86400_000,
-        summary: "Zero-copy linear memory buffers, radix depth sorting, and WebGL 2.0 shaders.",
-        badges: ["DOC", "BOARD"],
-      },
-      starter: {
-        docHeading: "Linear Memory Instanced Pipeline",
-        docParagraphs: [
-          "Rust updates 21,000 particle transforms in-place and runs a two-pass 8-bit radix sort on viewZ depth keys so WebGL 2.0 renders soft alpha impostors without depth writes.",
-          "TypeScript reads Float32Array slices straight from WebAssembly.Memory without serialization or garbage collection overhead.",
-        ],
-        boardNodes: [
-          { id: "rw-1", type: "rectangle", x: 70, y: 120, width: 175, height: 70, text: "RUST WASM SIM" },
-          { id: "rw-2", type: "arrow", x: 255, y: 155, width: 70, height: 0 },
-          { id: "rw-3", type: "rectangle", x: 335, y: 120, width: 190, height: 70, text: "RADIX DEPTH SORT" },
-          { id: "rw-4", type: "arrow", x: 535, y: 155, width: 70, height: 0 },
-          { id: "rw-5", type: "rectangle", x: 615, y: 120, width: 175, height: 70, text: "WEBGL2 INSTANCED" },
-        ],
-      },
-    },
-    {
-      slug: "ambient-sketch",
-      title: "Late-Night Ambient Sketch Session",
-      description: "Open generative sketchboard paired with a synced Audius ambient queue.",
-      category: "music",
-      visibility: "public",
-      lifecycle: "persistent",
-      knockGate: false,
-      passcode: "",
-      inviteToken: "ambi04",
-      ownerHandle: "Solis",
-      hostSecret: "seed-host",
-      persistChat: false,
-      archived: false,
-      createdAt: now - 86400_000,
-      updatedAt: now - 45_000,
-      activeCount: 9,
-      published: {
-        mode: "live",
-        includeDoc: true,
-        includeBoard: true,
-        includeChat: false,
-        publishedAt: now - 43200_000,
-        summary: "Open generative sketchboard paired with a synced Audius ambient queue.",
-        badges: ["BOARD", "AUDIUS"],
-      },
-      starter: {
-        docHeading: "Track Queue & Listening Notes",
-        docParagraphs: [
-          "Open the Music panel and hit Play so everyone in this Planet listens in sync.",
-          "Feel free to sketch visual motifs on the whiteboard while ambient tracks cycle.",
-        ],
-        boardNodes: [
-          { id: "as-1", type: "ellipse", x: 240, y: 95, width: 220, height: 150, text: "SYNCED AUDIO ROOM" },
-        ],
-      },
-    },
-    {
-      slug: "ambient-shader-lab",
-      title: "Ambient Shader Lab",
-      description: "GLSL fragment ray-marching notes, sphere lighting math, and live test patches.",
-      category: "engineering",
-      visibility: "public",
-      lifecycle: "persistent",
-      knockGate: false,
-      passcode: "",
-      inviteToken: "glsl05",
-      ownerHandle: "Orbit Labs",
-      hostSecret: "seed-host",
-      persistChat: false,
-      archived: false,
-      createdAt: now - 86400_000 * 4,
-      updatedAt: now - 300_000,
-      activeCount: 5,
-      published: {
-        mode: "live",
-        includeDoc: true,
-        includeBoard: true,
-        includeChat: false,
-        publishedAt: now - 86400_000,
-        summary: "GLSL fragment ray-marching notes, sphere lighting math, and live test patches.",
-        badges: ["BOARD", "DOC"],
-      },
-      starter: {
-        docHeading: "Ray-Shaded Billboard Sphere Normals",
-        docParagraphs: [
-          "Recover sphere surface normal analytically per quad fragment: nz = sqrt(1.0 - dot(uv, uv)). Combine upper-left directional Lambertian diffuse with Fresnel rim falloff.",
-        ],
-        boardNodes: [
-          { id: "sh-1", type: "ellipse", x: 180, y: 100, width: 160, height: 160, text: "N = normalize(uv, nz)" },
-          { id: "sh-2", type: "rectangle", x: 410, y: 145, width: 210, height: 70, text: "SPECULAR + RIM" },
-        ],
-      },
-    },
-    {
-      slug: "product-strategy",
-      title: "Product Strategy Canvas",
-      description: "Collaborative flow diagrams, interface critiques, and feature roadmap snapshots.",
-      category: "design",
-      visibility: "public",
-      lifecycle: "persistent",
-      knockGate: false,
-      passcode: "",
-      inviteToken: "plan06",
-      ownerHandle: "Orbit Studio",
-      hostSecret: "seed-host",
-      persistChat: false,
-      archived: false,
-      createdAt: now - 86400_000 * 6,
-      updatedAt: now - 180_000,
-      activeCount: 2,
-      published: {
-        mode: "live",
-        includeDoc: true,
-        includeBoard: true,
-        includeChat: false,
-        publishedAt: now - 86400_000 * 2,
-        summary: "Collaborative flow diagrams, interface critiques, and feature roadmap snapshots.",
-        badges: ["DOC", "BOARD"],
-      },
-      starter: {
-        docHeading: "Core Loop Milestones",
-        docParagraphs: [
-          "1. Zero-login 1-click Planet spawn from landing hero.",
-          "2. Real-time CRDT Doc + Whiteboard + Chat + Voice + Music in one dark monochrome workspace.",
-          "3. Opt-in save and selective Explore publishing (excluding private chat by default).",
-        ],
-        boardNodes: [
-          { id: "ps-1", type: "rectangle", x: 80, y: 120, width: 170, height: 68, text: "01 SPAWN" },
-          { id: "ps-2", type: "rectangle", x: 290, y: 120, width: 170, height: 68, text: "02 COLLABORATE" },
-          { id: "ps-3", type: "rectangle", x: 500, y: 120, width: 170, height: 68, text: "03 KEEP OR SHARE" },
-        ],
-      },
-    },
-  ];
-}
-
 function loadRegistryMap(): Record<string, PlanetRecord> {
-  const now = Date.now();
   let map: Record<string, PlanetRecord> = {};
   try {
     const raw = localStorage.getItem(REGISTRY_KEY);
@@ -414,9 +176,10 @@ function loadRegistryMap(): Record<string, PlanetRecord> {
   }
 
   if (seededVersion !== CURRENT_SEED_VERSION) {
-    for (const seed of createCuratedSeeds(now)) {
-      if (!map[seed.slug]) {
-        map[seed.slug] = seed;
+    // Remove legacy example seed planets from returning users' local storage
+    for (const [slug, rec] of Object.entries(map)) {
+      if (rec?.hostSecret === "seed-host" || LEGACY_EXAMPLE_SLUGS.has(slug)) {
+        delete map[slug];
       }
     }
     try {
@@ -626,15 +389,33 @@ export async function refreshPublicPlanetsFromServer(): Promise<PlanetRecord[]> 
     const data = (await res.json()) as { ok?: boolean; planets?: Partial<PlanetRecord>[] };
     if (!data.ok || !Array.isArray(data.planets)) return listPublicPlanets();
     const map = loadRegistryMap();
+    const serverSlugs = new Set<string>();
     for (const remote of data.planets) {
       if (!remote.slug) continue;
+      serverSlugs.add(remote.slug);
       const existing = map[remote.slug];
+      const base = existing || createPlanet({ slug: remote.slug, visibility: "public" });
       map[remote.slug] = {
-        ...(existing || createPlanet({ slug: remote.slug, visibility: "public" })),
+        ...base,
         ...remote,
         slug: remote.slug,
         hostSecret: existing?.hostSecret || "remote-host",
+        published: remote.published || base.published || {
+          mode: "live",
+          includeDoc: true,
+          includeBoard: true,
+          includeChat: false,
+          publishedAt: remote.updatedAt || Date.now(),
+          summary: remote.description || base.description,
+          badges: ["DOC", "BOARD"],
+        },
       } as PlanetRecord;
+    }
+    // Prune stale remote public planets that were auto-purged on the server
+    for (const [slug, rec] of Object.entries(map)) {
+      if (rec.hostSecret === "remote-host" && rec.visibility === "public" && !serverSlugs.has(slug)) {
+        delete map[slug];
+      }
     }
     saveRegistryMap(map);
   } catch {

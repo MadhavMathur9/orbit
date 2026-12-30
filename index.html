@@ -944,11 +944,11 @@
 
           <div class="dashboard-stats" aria-label="Network summary">
             <div class="stat-item">
-              <span class="stat-val">6</span>
+              <span class="stat-val" id="explore-stat-planets">0</span>
               <span class="stat-lbl">PUBLIC PLANETS</span>
             </div>
             <div class="stat-item">
-              <span class="stat-val"><span class="status-dot is-live" aria-hidden="true"></span> 26</span>
+              <span class="stat-val"><span class="status-dot is-live" aria-hidden="true"></span> <span id="explore-stat-orbiting">0</span></span>
               <span class="stat-lbl">ORBITING</span>
             </div>
           </div>
@@ -986,199 +986,10 @@
           </div>
         </div>
 
-        <div class="planets-grid" id="planets-grid">
-          <article class="planet-card" data-category="study" data-status="live">
-            <div class="planet-card-top">
-              <span class="planet-cat">STUDY &amp; RESEARCH</span>
-              <span class="planet-state">
-                <span class="status-dot is-live" aria-hidden="true"></span>
-                LIVE · 6 ORBITING
-              </span>
-            </div>
-            <h2 class="planet-name">Distributed Systems Study Map</h2>
-            <p class="planet-summary">
-              Consensus notes, Raft state transitions, and annotated failure diagrams.
-            </p>
-            <div class="planet-card-footer">
-              <div class="planet-badges">
-                <span class="artefact-badge">DOC</span>
-                <span class="artefact-badge">BOARD</span>
-              </div>
-              <div class="planet-card-actions">
-                <button type="button" class="card-report-btn" data-report-slug="distributed-systems">
-                  Report
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  data-join-planet="distributed-systems"
-                >
-                  Open Planet →
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <article class="planet-card" data-category="design" data-status="snapshot">
-            <div class="planet-card-top">
-              <span class="planet-cat">DESIGN &amp; ART</span>
-              <span class="planet-state">SNAPSHOT</span>
-            </div>
-            <h2 class="planet-name">Monochrome UI Grid Kit</h2>
-            <p class="planet-summary">
-              Spatial typography rules, wireframe primitives, and dark-surface contrast tokens.
-            </p>
-            <div class="planet-card-footer">
-              <div class="planet-badges">
-                <span class="artefact-badge">BOARD</span>
-                <span class="artefact-badge">DOC</span>
-              </div>
-              <div class="planet-card-actions">
-                <button type="button" class="card-report-btn" data-report-slug="monochrome-ui-kit">
-                  Report
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  data-join-planet="monochrome-ui-kit"
-                >
-                  Preview Snapshot →
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <article class="planet-card" data-category="engineering" data-status="live">
-            <div class="planet-card-top">
-              <span class="planet-cat">ENGINEERING</span>
-              <span class="planet-state">
-                <span class="status-dot is-live" aria-hidden="true"></span>
-                LIVE · 4 ORBITING
-              </span>
-            </div>
-            <h2 class="planet-name">Rust/WASM Particle Notes</h2>
-            <p class="planet-summary">
-              Zero-copy linear memory buffers, radix depth sorting, and WebGL 2.0 shaders.
-            </p>
-            <div class="planet-card-footer">
-              <div class="planet-badges">
-                <span class="artefact-badge">DOC</span>
-                <span class="artefact-badge">BOARD</span>
-              </div>
-              <div class="planet-card-actions">
-                <button type="button" class="card-report-btn" data-report-slug="rust-wasm-notes">
-                  Report
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  data-join-planet="rust-wasm-notes"
-                >
-                  Open Planet →
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <article class="planet-card" data-category="music" data-status="live">
-            <div class="planet-card-top">
-              <span class="planet-cat">MUSIC &amp; CHILL</span>
-              <span class="planet-state">
-                <span class="status-dot is-live" aria-hidden="true"></span>
-                LIVE · 9 ORBITING
-              </span>
-            </div>
-            <h2 class="planet-name">Late-Night Ambient Sketch Session</h2>
-            <p class="planet-summary">
-              Open generative sketchboard paired with a synced Audius ambient queue.
-            </p>
-            <div class="planet-card-footer">
-              <div class="planet-badges">
-                <span class="artefact-badge">BOARD</span>
-                <span class="artefact-badge">AUDIUS</span>
-              </div>
-              <div class="planet-card-actions">
-                <button type="button" class="card-report-btn" data-report-slug="ambient-sketch">
-                  Report
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  data-join-planet="ambient-sketch"
-                >
-                  Open Planet →
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <article class="planet-card" data-category="engineering" data-status="live">
-            <div class="planet-card-top">
-              <span class="planet-cat">ENGINEERING</span>
-              <span class="planet-state">
-                <span class="status-dot is-live" aria-hidden="true"></span>
-                LIVE · 5 ORBITING
-              </span>
-            </div>
-            <h2 class="planet-name">Ambient Shader Lab</h2>
-            <p class="planet-summary">
-              GLSL fragment ray-marching notes, sphere lighting math, and live test patches.
-            </p>
-            <div class="planet-card-footer">
-              <div class="planet-badges">
-                <span class="artefact-badge">BOARD</span>
-                <span class="artefact-badge">DOC</span>
-              </div>
-              <div class="planet-card-actions">
-                <button type="button" class="card-report-btn" data-report-slug="ambient-shader-lab">
-                  Report
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  data-join-planet="ambient-shader-lab"
-                >
-                  Open Planet →
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <article class="planet-card" data-category="design" data-status="live">
-            <div class="planet-card-top">
-              <span class="planet-cat">DESIGN &amp; ART</span>
-              <span class="planet-state">
-                <span class="status-dot is-live" aria-hidden="true"></span>
-                LIVE · 2 ORBITING
-              </span>
-            </div>
-            <h2 class="planet-name">Product Strategy Canvas</h2>
-            <p class="planet-summary">
-              Collaborative flow diagrams, interface critiques, and feature roadmap snapshots.
-            </p>
-            <div class="planet-card-footer">
-              <div class="planet-badges">
-                <span class="artefact-badge">DOC</span>
-                <span class="artefact-badge">BOARD</span>
-              </div>
-              <div class="planet-card-actions">
-                <button type="button" class="card-report-btn" data-report-slug="product-strategy">
-                  Report
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  data-join-planet="product-strategy"
-                >
-                  Open Planet →
-                </button>
-              </div>
-            </div>
-          </article>
-        </div>
+        <div class="planets-grid" id="planets-grid"></div>
 
         <p class="explore-empty" id="explore-empty" hidden>
-          No public Planets match that filter yet.
+          No live public Planets right now — create a Public Planet to appear here.
         </p>
       </div>
     </main>

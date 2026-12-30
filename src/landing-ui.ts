@@ -10,6 +10,7 @@ import {
   listPublicPlanets,
   listUserPlanets,
   randomPlanetSlug,
+  refreshPublicPlanetsFromServer,
   reportPlanet,
   updateLocalCallsign,
   upsertPlanet,
@@ -461,6 +462,15 @@ export function initLandingUi(
     const userPubs = listPublicPlanets().filter(
       (p) => !CURATED_SEED_SLUGS.has(p.slug) && p.published
     );
+    const statPlanetsEl = document.getElementById("explore-stat-planets");
+    const statOrbitingEl = document.getElementById("explore-stat-orbiting");
+    const totalOrbiting = userPubs.reduce(
+      (sum, p) => sum + (p.published?.mode === "live" ? Math.max(0, p.activeCount || 0) : 0),
+      0
+    );
+    if (statPlanetsEl) statPlanetsEl.textContent = String(userPubs.length);
+    if (statOrbitingEl) statOrbitingEl.textContent = String(totalOrbiting);
+
     for (const p of userPubs) {
       const pub = p.published!;
       const card = document.createElement("article");
@@ -480,7 +490,7 @@ export function initLandingUi(
         const dot = document.createElement("span");
         dot.className = "status-dot is-live";
         dot.setAttribute("aria-hidden", "true");
-        state.append(dot, ` LIVE · ${Math.max(1, p.activeCount)} ORBITING`);
+        state.append(dot, ` LIVE · ${Math.max(0, p.activeCount || 0)} ORBITING`);
       } else {
         state.textContent = "SNAPSHOT";
       }
@@ -946,7 +956,12 @@ export function initLandingUi(
     } else {
       engine.setObstacles([]);
       homeWordmark?.stop();
-      if (resolvedPage === "explore") renderUserPublishedIntoExplore();
+      if (resolvedPage === "explore") {
+        renderUserPublishedIntoExplore();
+        void refreshPublicPlanetsFromServer().then(() => {
+          if (activePage === "explore") renderUserPublishedIntoExplore();
+        });
+      }
       if (resolvedPage === "dashboard") renderDashboard();
       if (resolvedPage === "workspace" && activeSlug) {
         void mountWorkspaceForSlug(activeSlug);

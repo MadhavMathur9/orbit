@@ -504,10 +504,21 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
           postgres.listPublicPlanets({ q, category, limit }),
           redis.getActiveRoomCounts(),
         ]);
-        const enriched = planets.map((p) => ({
-          ...p,
-          activeCount: liveCounts[p.slug] ?? 0,
-        }));
+        const now = Date.now();
+        const enriched = [];
+        for (const p of planets) {
+          const activeCount = liveCounts[p.slug] ?? rooms.get(p.slug)?.peers.size ?? 0;
+          const isStaleEphemeral =
+            p.lifecycle !== "persistent" &&
+            activeCount === 0 &&
+            now - (p.updatedAt || 0) > GRACE_MS;
+          if (isStaleEphemeral) {
+            void postgres.deletePlanet(p.slug).catch(() => {});
+            sqliteWal.purgeRoom(p.slug);
+            continue;
+          }
+          enriched.push({ ...p, activeCount });
+        }
         sendJson(res, 200, { ok: true, planets: enriched, liveCounts });
         return;
       }
@@ -936,11 +947,15 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
       if (room.peers.size === 0) {
         if (room.dirtyCount > 0) {
           compactRoomInMemory(room);
-          void rabbitmq.publishEvent("planet.checkpoint", {
-            slug,
-            version: Math.floor(Date.now() / 1000),
-            updates: room.updates,
-          });
+          void postgres.getPlanetBySlug(slug).then((p) => {
+            if (p && p.lifecycle === "persistent") {
+              void rabbitmq.publishEvent("planet.checkpoint", {
+                slug,
+                version: Math.floor(Date.now() / 1000),
+                updates: room.updates,
+              });
+            }
+          }).catch(() => {});
         }
         room.timer = setTimeout(async () => {
           if (room.peers.size === 0) {
@@ -951,6 +966,16 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
               // ignore
             }
             rooms.delete(slug);
+            try {
+              const p = await postgres.getPlanetBySlug(slug);
+              if (!p || p.lifecycle !== "persistent") {
+                sqliteWal.purgeRoom(slug);
+                if (p) await postgres.deletePlanet(slug);
+                obs.logEvent("info", "room.ephemeral.purged", { slug, graceMs: GRACE_MS });
+              }
+            } catch {
+              // ignore cleanup errors
+            }
           }
         }, GRACE_MS);
       }
