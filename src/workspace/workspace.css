@@ -1277,57 +1277,31 @@
 }
 
 /* ========================================================================== */
-/* FRAMER-STYLE REAL-DOM SLICE-WARP GENIE WINDOW HOST & OVERLAY               */
+/* FRAMER-STYLE SINGLE-LAYER GPU GENIE WINDOW STAGE & HOST                    */
 /* ========================================================================== */
-.ws-genie-host {
+.ws-genie-stage {
   position: fixed;
+  inset: 0;
   z-index: 110;
+  pointer-events: none;
+}
+
+.ws-genie-host {
+  position: absolute;
   max-width: calc(100vw - 72px);
+  transform-origin: 0 0;
 }
 
-.ws-genie-overlay {
-  position: fixed;
-  z-index: 115;
-  pointer-events: none;
-  overflow: hidden;
-  contain: strict;
-}
-
-.ws-genie-shade-blur {
-  position: absolute;
-  inset: 0;
-  filter: blur(10px);
-  transform: translateY(10px);
+.ws-genie-host.is-warping {
+  will-change: transform, opacity;
   pointer-events: none;
 }
 
-.ws-genie-shade {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.42);
-}
-
-html[data-theme="light"] .ws-genie-shade {
-  background: rgba(15, 23, 42, 0.16);
-}
-
-.ws-genie-warp {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.ws-genie-warp *,
-.ws-genie-warp *::before,
-.ws-genie-warp *::after {
+.ws-genie-host.is-warping *,
+.ws-genie-host.is-warping *::before,
+.ws-genie-host.is-warping *::after {
   animation: none !important;
   transition: none !important;
-}
-
-.ws-genie-warp * {
-  overflow: hidden !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 
 .ws-rail-flyout.ws-privacy-popover {
