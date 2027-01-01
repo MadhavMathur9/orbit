@@ -65,9 +65,9 @@ function prefersReducedMotion(): boolean {
  * - Strips id attributes, tabIndex, and root box-shadow (shadow is drawn by Framer's blurred silhouette)
  */
 function buildVisualTemplate(source: HTMLElement, width: number, height: number): HTMLElement {
+  const panelRect = source.getBoundingClientRect();
   const scrolledOrig: HTMLElement[] = [];
-  const offscreenBelowOrig: HTMLElement[] = [];
-  const offscreenAboveOrig: HTMLElement[] = [];
+  const taggedOrig: HTMLElement[] = [];
 
   const allOrig = source.querySelectorAll<HTMLElement>("*");
   for (let i = 0; i < allOrig.length; i++) {
@@ -76,21 +76,25 @@ function buildVisualTemplate(source: HTMLElement, width: number, height: number)
       el.setAttribute("data-genie-st", String(el.scrollTop));
       scrolledOrig.push(el);
     }
-    if (el.scrollHeight > el.clientHeight + 24 && el.children.length > 4) {
-      const cRect = el.getBoundingClientRect();
-      if (cRect.height > 20) {
-        const kids = el.children;
-        for (let k = 0; k < kids.length; k++) {
-          const child = kids[k] as HTMLElement;
-          if (!child.getBoundingClientRect) continue;
-          const kRect = child.getBoundingClientRect();
-          if (kRect.top > cRect.bottom + 48) {
-            child.setAttribute("data-genie-drop", "below");
-            offscreenBelowOrig.push(child);
-          } else if (kRect.bottom < cRect.top - 48) {
-            child.setAttribute("data-genie-drop", String(Math.round(kRect.height)));
-            offscreenAboveOrig.push(child);
-          }
+    if (el instanceof HTMLImageElement) {
+      if (!el.complete || el.naturalWidth === 0) {
+        el.setAttribute("data-genie-drop", "remove");
+        taggedOrig.push(el);
+      }
+      continue;
+    }
+    if (el !== source && el.children.length >= 4 && panelRect.height > 20) {
+      const kids = el.children;
+      for (let k = 0; k < kids.length; k++) {
+        const child = kids[k] as HTMLElement;
+        if (child.hasAttribute("data-genie-drop") || !child.getBoundingClientRect) continue;
+        const kRect = child.getBoundingClientRect();
+        if (kRect.top > panelRect.bottom + 8 || kRect.left > panelRect.right + 8) {
+          child.setAttribute("data-genie-drop", "remove");
+          taggedOrig.push(child);
+        } else if (kRect.bottom < panelRect.top - 8) {
+          child.setAttribute("data-genie-drop", String(Math.round(kRect.height)));
+          taggedOrig.push(child);
         }
       }
     }
@@ -105,11 +109,8 @@ function buildVisualTemplate(source: HTMLElement, width: number, height: number)
   for (let i = 0; i < scrolledOrig.length; i++) {
     scrolledOrig[i].removeAttribute("data-genie-st");
   }
-  for (let i = 0; i < offscreenBelowOrig.length; i++) {
-    offscreenBelowOrig[i].removeAttribute("data-genie-drop");
-  }
-  for (let i = 0; i < offscreenAboveOrig.length; i++) {
-    offscreenAboveOrig[i].removeAttribute("data-genie-drop");
+  for (let i = 0; i < taggedOrig.length; i++) {
+    taggedOrig[i].removeAttribute("data-genie-drop");
   }
 
   // Sync live form values onto cloned inputs/textareas/selects BEFORE pruning
@@ -137,12 +138,12 @@ function buildVisualTemplate(source: HTMLElement, width: number, height: number)
     }
   }
 
-  // Prune off-screen list items from clone (drop below-fold; replace above-fold with lightweight height spacers)
+  // Prune off-screen list items & broken/unloaded images from clone
   const dropNodes = clone.querySelectorAll<HTMLElement>("[data-genie-drop]");
   for (let i = 0; i < dropNodes.length; i++) {
     const el = dropNodes[i];
     const mode = el.getAttribute("data-genie-drop");
-    if (mode === "below") {
+    if (mode === "remove") {
       el.remove();
     } else {
       const h = Number(mode) || 0;
@@ -163,11 +164,11 @@ function buildVisualTemplate(source: HTMLElement, width: number, height: number)
     heavyNodes[i].remove();
   }
 
-  // Ensure loaded cover art images stay immediately visible in clones without re-fading
+  // Keep already-loaded cached cover art immediately visible with async decoding (zero sync decode stall)
   const imgs = clone.querySelectorAll<HTMLImageElement>("img");
   for (let i = 0; i < imgs.length; i++) {
     imgs[i].style.opacity = "1";
-    imgs[i].decoding = "sync";
+    imgs[i].decoding = "async";
   }
 
   clone.removeAttribute("id");
@@ -339,6 +340,21 @@ export function GenieWindow({
     const wx = pos.left;
     const wy = pos.top;
 
+    // Tightly bound the warp overlay to (anchorRect ∪ panelRect) + 28px padding
+    // so blur & clip-path operate on a compact ~450x600 surface instead of full 1920x1080
+    const pad = 28;
+    const boxLeft = Math.max(0, Math.floor(Math.min(anchorRect.left, wx) - pad));
+    const boxTop = Math.max(0, Math.floor(Math.min(anchorRect.top, wy) - pad));
+    const boxRight = Math.min(window.innerWidth, Math.ceil(Math.max(anchorRect.right, wx + w) + pad));
+    const boxBottom = Math.min(window.innerHeight, Math.ceil(Math.max(anchorRect.bottom, wy + h) + pad));
+    const ox = wx - boxLeft;
+    const oy = wy - boxTop;
+
+    overlay.style.left = `${boxLeft}px`;
+    overlay.style.top = `${boxTop}px`;
+    overlay.style.width = `${Math.max(1, boxRight - boxLeft)}px`;
+    overlay.style.height = `${Math.max(1, boxBottom - boxTop)}px`;
+
     // Anchor rect in popup's local coordinate space (to.left/right < 0 for left rail)
     const localTo: LocalRect = {
       left: anchorRect.left - wx,
@@ -351,9 +367,9 @@ export function GenieWindow({
     const panelChild = (host.firstElementChild as HTMLElement | null) || host;
     const template = buildVisualTemplate(panelChild, w, h);
 
-    // Adaptive slice count: 20 slices for dense media panels (like Music), 28 for lightweight flyouts
+    // Adaptive slice count: 16 slices for dense media panels (like Music), 24 for lightweight flyouts
     const templateNodes = template.querySelectorAll("*").length;
-    const adaptiveCap = templateNodes > 110 ? 20 : 28;
+    const adaptiveCap = templateNodes > 80 ? 16 : 24;
     const sliceCount = Math.max(12, Math.min(adaptiveCap, slices));
     const step = w / sliceCount;
     const sliceEls: HTMLDivElement[] = new Array(sliceCount);
@@ -365,11 +381,12 @@ export function GenieWindow({
 
       const slice = document.createElement("div");
       slice.style.position = "absolute";
-      slice.style.left = `${wx + leftBase}px`;
-      slice.style.top = `${wy}px`;
+      slice.style.left = `${ox + leftBase}px`;
+      slice.style.top = `${oy}px`;
       slice.style.width = `${sliceW}px`;
       slice.style.height = `${h}px`;
       slice.style.overflow = "hidden";
+      slice.style.contain = "layout style";
       slice.style.transformOrigin = "0 0";
       slice.style.willChange = "transform";
 
@@ -431,8 +448,8 @@ export function GenieWindow({
       const botPts: string[] = new Array(sliceCount + 1);
       for (let n = 0; n <= sliceCount; n++) {
         const c = cols[n];
-        topPts[n] = `${(wx + c.x).toFixed(1)}px ${(wy + c.top).toFixed(1)}px`;
-        botPts[sliceCount - n] = `${(wx + c.x).toFixed(1)}px ${(wy + c.bottom).toFixed(1)}px`;
+        topPts[n] = `${(ox + c.x).toFixed(1)}px ${(oy + c.top).toFixed(1)}px`;
+        botPts[sliceCount - n] = `${(ox + c.x).toFixed(1)}px ${(oy + c.bottom).toFixed(1)}px`;
       }
       const path = `polygon(${topPts.join(",")},${botPts.join(",")})`;
       warp.style.clipPath = path;

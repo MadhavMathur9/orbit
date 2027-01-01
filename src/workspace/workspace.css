@@ -1287,28 +1287,28 @@
 
 .ws-genie-overlay {
   position: fixed;
-  inset: 0;
   z-index: 115;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
 }
 
 .ws-genie-shade-blur {
   position: absolute;
   inset: 0;
-  filter: blur(20px);
-  transform: translateY(16px);
+  filter: blur(10px);
+  transform: translateY(10px);
   pointer-events: none;
 }
 
 .ws-genie-shade {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.44);
+  background: rgba(0, 0, 0, 0.42);
 }
 
 html[data-theme="light"] .ws-genie-shade {
-  background: rgba(15, 23, 42, 0.18);
+  background: rgba(15, 23, 42, 0.16);
 }
 
 .ws-genie-warp {
@@ -1322,6 +1322,12 @@ html[data-theme="light"] .ws-genie-shade {
 .ws-genie-warp *::after {
   animation: none !important;
   transition: none !important;
+}
+
+.ws-genie-warp * {
+  overflow: hidden !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .ws-rail-flyout.ws-privacy-popover {
