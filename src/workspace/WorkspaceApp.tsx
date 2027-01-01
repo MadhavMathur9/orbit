@@ -1,16 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   claimPlanetOwnership,
   clearAllLocalOrbitData,
   createPlanet,
+  formatCategoryLabel,
   getLocalIdentity,
   isPlanetHost,
+  sanitizeCategory,
   touchPlanetActivity,
   updateLocalCallsign,
   upsertPlanet,
   type PlanetCategory,
   type PlanetRecord,
 } from "../planet-store.ts";
+import { AboutPanel } from "./AboutPanel.tsx";
 import type { BoardExportHandle } from "./BoardPanel.tsx";
 
 const LazyBoardPanel = lazy(() =>
@@ -26,6 +29,7 @@ import {
   DashboardIcon,
   ExportIcon,
   ImportIcon,
+  InfoIcon,
   LockIcon,
   MoonIcon,
   MusicIcon,
@@ -53,6 +57,7 @@ import {
   readChatEntries,
 } from "./export-import.ts";
 import { OrbitMusicEngine, type MusicViewState } from "./music-engine.ts";
+import { GenieWindow } from "./GenieWindow.tsx";
 import { MusicPanel } from "./MusicPanel.tsx";
 import {
   IconSwap,
@@ -68,7 +73,15 @@ import "./workspace.css";
 
 export type PanelId = "doc" | "board" | "chat";
 export type LayoutPreset = "focus" | "split" | "command" | "custom";
-type RailFlyoutKind = "visibility" | "crew" | "music" | "export" | "import" | "telemetry" | null;
+type RailFlyoutKind =
+  | "visibility"
+  | "about"
+  | "crew"
+  | "music"
+  | "export"
+  | "import"
+  | "telemetry"
+  | null;
 const RAIL_COLLAPSED_KEY = "orbit_ws_rail_collapsed";
 
 interface SavedLayoutPrefs {
@@ -146,12 +159,7 @@ export function WorkspaceApp({
   const [music, setMusic] = useState<MusicViewState | null>(null);
 
   const [railFlyout, setRailFlyout] = useState<RailFlyoutKind>(null);
-  const [renderedFlyout, setRenderedFlyout] = useState<RailFlyoutKind>(null);
-  const [flyoutPhase, setFlyoutPhase] = useState<"in" | "out">("in");
   const [genieBounceBtn, setGenieBounceBtn] = useState<RailFlyoutKind>(null);
-  const [crewGenieDy, setCrewGenieDy] = useState(-260);
-  const [musicGenieDy, setMusicGenieDy] = useState(-210);
-  const flyoutCloseTimerRef = useRef<number>(0);
   const genieBounceTimerRef = useRef<number>(0);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(() => {
     try {
@@ -218,11 +226,14 @@ export function WorkspaceApp({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const topbarRef = useRef<HTMLElement | null>(null);
   const railRef = useRef<HTMLElement | null>(null);
+  const visBtnRef = useRef<HTMLButtonElement | null>(null);
+  const aboutBtnRef = useRef<HTMLButtonElement | null>(null);
   const crewBtnRef = useRef<HTMLButtonElement | null>(null);
   const musicBtnRef = useRef<HTMLButtonElement | null>(null);
+  const exportBtnRef = useRef<HTMLButtonElement | null>(null);
+  const importBtnRef = useRef<HTMLButtonElement | null>(null);
+  const telemetryBtnRef = useRef<HTMLButtonElement | null>(null);
   const railReopenRef = useRef<HTMLButtonElement | null>(null);
-  const crewDrawerRef = useRef<HTMLDivElement | null>(null);
-  const musicDrawerRef = useRef<HTMLDivElement | null>(null);
 
   const triggerGenieBounce = useCallback((kind: RailFlyoutKind) => {
     window.clearTimeout(genieBounceTimerRef.current);
@@ -234,56 +245,32 @@ export function WorkspaceApp({
 
   const closeRailFlyout = useCallback(() => {
     setConfirmClearData(false);
-    setRailFlyout(null);
-    if (!renderedFlyout) return;
-    triggerGenieBounce(renderedFlyout);
-    setFlyoutPhase("out");
-    window.clearTimeout(flyoutCloseTimerRef.current);
-    flyoutCloseTimerRef.current = window.setTimeout(() => {
-      setRenderedFlyout(null);
-    }, 280);
-  }, [renderedFlyout, triggerGenieBounce]);
+    setRailFlyout((cur) => {
+      if (cur) triggerGenieBounce(cur);
+      return null;
+    });
+  }, [triggerGenieBounce]);
 
   const toggleRailFlyout = useCallback(
     (kind: Exclude<RailFlyoutKind, null>) => {
       setConfirmClearData(false);
-      if (railFlyout === kind) {
-        closeRailFlyout();
-        return;
-      }
-      window.clearTimeout(flyoutCloseTimerRef.current);
-      setRailFlyout(kind);
-      setRenderedFlyout(kind);
-      setFlyoutPhase("in");
-      triggerGenieBounce(kind);
+      setRailFlyout((cur) => {
+        if (cur === kind) {
+          triggerGenieBounce(kind);
+          return null;
+        }
+        triggerGenieBounce(kind);
+        return kind;
+      });
     },
-    [railFlyout, closeRailFlyout, triggerGenieBounce]
+    [triggerGenieBounce]
   );
 
   useEffect(() => {
     return () => {
-      window.clearTimeout(flyoutCloseTimerRef.current);
       window.clearTimeout(genieBounceTimerRef.current);
     };
   }, []);
-
-  useLayoutEffect(() => {
-    if (renderedFlyout === "crew") {
-      const btn = crewBtnRef.current;
-      const drawer = crewDrawerRef.current;
-      if (!btn || !drawer) return;
-      const bRect = btn.getBoundingClientRect();
-      const dRect = drawer.getBoundingClientRect();
-      setCrewGenieDy(Math.round(bRect.top + bRect.height * 0.5 - (dRect.top + 28)));
-    } else if (renderedFlyout === "music") {
-      const btn = musicBtnRef.current;
-      const drawer = musicDrawerRef.current;
-      if (!btn || !drawer) return;
-      const bRect = btn.getBoundingClientRect();
-      const dRect = drawer.getBoundingClientRect();
-      setMusicGenieDy(Math.round(bRect.top + bRect.height * 0.5 - (dRect.top + 28)));
-    }
-  }, [renderedFlyout, flyoutPhase]);
 
   const [syncClient, setSyncClient] = useState<OrbitSyncClient | null>(null);
   const voiceRef = useRef<OrbitVoiceEngine | null>(null);
@@ -313,13 +300,12 @@ export function WorkspaceApp({
 
   // Close flyouts on outside click or Escape
   useEffect(() => {
-    if (!renderedFlyout) return;
+    if (!railFlyout) return;
     const onPointerDown = (e: PointerEvent): void => {
       const target = e.target as Node;
       if (topbarRef.current?.contains(target)) return;
       if (railRef.current?.contains(target)) return;
-      if (crewDrawerRef.current?.contains(target)) return;
-      if (musicDrawerRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-genie-window]")) return;
       closeRailFlyout();
     };
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -333,7 +319,7 @@ export function WorkspaceApp({
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [renderedFlyout, closeRailFlyout]);
+  }, [railFlyout, closeRailFlyout]);
 
   // Boot Yjs + Sync + Voice + Music
   useEffect(() => {
@@ -401,15 +387,42 @@ export function WorkspaceApp({
     );
 
     const metaMap = syncClient.ydoc.getMap<unknown>("meta");
-    const syncTitleFromMeta = (): void => {
+    const syncMetaFromYjs = (): void => {
       const remoteTitle = metaMap.get("planetTitle");
-      if (typeof remoteTitle === "string" && remoteTitle.trim() && remoteTitle !== planet.title) {
+      const remoteCat = metaMap.get("planetCategory");
+      const remoteDesc = metaMap.get("planetDescription");
+
+      if (typeof remoteTitle === "string" && remoteTitle.trim()) {
         setTitleDraft(remoteTitle);
-        setPlanet((prev) => (prev.title === remoteTitle ? prev : upsertPlanet({ ...prev, title: remoteTitle })));
       }
+
+      setPlanet((prev) => {
+        let changed = false;
+        let next = prev;
+        if (typeof remoteTitle === "string" && remoteTitle.trim() && remoteTitle !== prev.title) {
+          next = { ...next, title: remoteTitle };
+          changed = true;
+        }
+        if (typeof remoteCat === "string" && remoteCat.trim()) {
+          const cleanCat = sanitizeCategory(remoteCat);
+          if (cleanCat !== next.category) {
+            next = { ...next, category: cleanCat };
+            changed = true;
+          }
+        }
+        if (typeof remoteDesc === "string" && remoteDesc.trim() && remoteDesc !== next.description) {
+          next = {
+            ...next,
+            description: remoteDesc.slice(0, 320),
+            published: next.published ? { ...next.published, summary: remoteDesc.slice(0, 320) } : undefined,
+          };
+          changed = true;
+        }
+        return changed ? upsertPlanet(next) : prev;
+      });
     };
-    syncTitleFromMeta();
-    metaMap.observe(syncTitleFromMeta);
+    syncMetaFromYjs();
+    metaMap.observe(syncMetaFromYjs);
 
     const syncGov = (): void => {
       const cap = govMap.get("captainPeerId");
@@ -466,7 +479,7 @@ export function WorkspaceApp({
 
     return () => {
       window.clearTimeout(settleTimer);
-      metaMap.unobserve(syncTitleFromMeta);
+      metaMap.unobserve(syncMetaFromYjs);
       govMap.unobserve(syncGov);
       permMap.unobserve(syncPerms);
       kickMap.unobserve(syncKick);
@@ -626,11 +639,6 @@ export function WorkspaceApp({
     window.addEventListener("pointerup", onUp);
   };
 
-  const [aboutDraft, setAboutDraft] = useState(initialPlanet.description || "");
-  useEffect(() => {
-    setAboutDraft(planet.description || "");
-  }, [planet.slug, planet.description]);
-
   // Keep ephemeral local activity timestamp fresh while this workspace tab is open
   useEffect(() => {
     touchPlanetActivity(planet.slug);
@@ -648,24 +656,27 @@ export function WorkspaceApp({
 
   const updatePlanetCategory = (nextCat: PlanetCategory): void => {
     if (!isCaptain) return;
+    const clean = sanitizeCategory(nextCat);
     if (syncClient) {
-      syncClient.ydoc.getMap("meta").set("planetCategory", nextCat);
+      syncClient.ydoc.getMap("meta").set("planetCategory", clean);
     }
-    const next = upsertPlanet({ ...planet, category: nextCat });
+    const next = upsertPlanet({ ...planet, category: clean });
     setPlanet(next);
   };
 
-  const commitPlanetAbout = (): void => {
+  const updatePlanetAbout = (nextDesc: string): void => {
     if (!isCaptain) return;
-    const clean = aboutDraft.trim().slice(0, 320);
+    const clean = nextDesc.trim().slice(0, 320);
+    const finalDesc =
+      clean || "Collaborative Orbit Planet with shared docs, whiteboard, chat, voice, and music.";
     if (syncClient) {
-      syncClient.ydoc.getMap("meta").set("planetDescription", clean);
+      syncClient.ydoc.getMap("meta").set("planetDescription", finalDesc);
     }
     const next = upsertPlanet({
       ...planet,
-      description: clean || "Collaborative Orbit Planet with shared docs, whiteboard, chat, voice, and music.",
+      description: finalDesc,
       published: planet.published
-        ? { ...planet.published, summary: clean || planet.published.summary }
+        ? { ...planet.published, summary: finalDesc }
         : undefined,
     });
     setPlanet(next);
@@ -1220,116 +1231,45 @@ export function WorkspaceApp({
               <span className="ws-rail-lbl">Hub</span>
             </button>
 
-            <div className="ws-rail-anchor">
-              <button
-                type="button"
-                className={`ws-rail-btn ws-rail-vis ${
-                  planet.visibility === "public" ? "is-cobalt" : "is-private-mode"
-                } ${railFlyout === "visibility" ? "is-active" : ""} ${
-                  genieBounceBtn === "visibility" ? "is-genie-dock-bounce" : ""
-                }`}
-                onClick={() => toggleRailFlyout("visibility")}
-                title={
-                  planet.visibility === "public"
-                    ? "Public Planet · Click to switch to Private or configure"
-                    : "Private Planet · Click to toggle Public / Private"
-                }
-                aria-label="Toggle Private or Public Planet"
-                aria-expanded={railFlyout === "visibility"}
-              >
-                <IconSwap swapKey={planet.visibility}>
-                  {planet.visibility === "public" ? <PublishIcon size={16} /> : <LockIcon size={16} />}
-                </IconSwap>
-                <span className="ws-rail-lbl">
-                  <TextMorph text={planet.visibility === "public" ? "Public" : "Private"} />
-                </span>
-              </button>
+            <button
+              ref={visBtnRef}
+              type="button"
+              className={`ws-rail-btn ws-rail-vis ${
+                planet.visibility === "public" ? "is-cobalt" : "is-private-mode"
+              } ${railFlyout === "visibility" ? "is-active" : ""} ${
+                genieBounceBtn === "visibility" ? "is-genie-dock-bounce" : ""
+              }`}
+              onClick={() => toggleRailFlyout("visibility")}
+              title={
+                planet.visibility === "public"
+                  ? "Public Planet · Click to switch to Private or configure"
+                  : "Private Planet · Click to toggle Public / Private"
+              }
+              aria-label="Toggle Private or Public Planet"
+              aria-expanded={railFlyout === "visibility"}
+            >
+              <IconSwap swapKey={planet.visibility}>
+                {planet.visibility === "public" ? <PublishIcon size={16} /> : <LockIcon size={16} />}
+              </IconSwap>
+              <span className="ws-rail-lbl">
+                <TextMorph text={planet.visibility === "public" ? "Public" : "Private"} />
+              </span>
+            </button>
 
-              {renderedFlyout === "visibility" && (
-                <div
-                  className={`ws-rail-flyout ws-vis-flyout ws-genie-rail-top is-genie-${flyoutPhase}`}
-                  role="menu"
-                  aria-label="Planet visibility"
-                >
-                  <div className="ws-pop-section-lbl">PLANET VISIBILITY</div>
-                  <button
-                    type="button"
-                    className={`ws-vis-option ${planet.visibility !== "public" ? "is-selected-private" : ""}`}
-                    onClick={() => switchPlanetVisibility("private")}
-                  >
-                    <span className="ws-vis-opt-head">
-                      <LockIcon size={13} />
-                      <span>Private Planet</span>
-                    </span>
-                    <span className="ws-vis-opt-sub">
-                      Invite-only · Works without sign-in · Hidden from Explore
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`ws-vis-option ${planet.visibility === "public" ? "is-selected-public" : ""}`}
-                    onClick={() => switchPlanetVisibility("public")}
-                  >
-                    <span className="ws-vis-opt-head">
-                      <PublishIcon size={13} />
-                      <span>Public Planet</span>
-                    </span>
-                    <span className="ws-vis-opt-sub">
-                      Listed live on Explore · Anyone can discover &amp; collaborate
-                    </span>
-                  </button>
-
-                  <div className="ws-menu-divider" />
-                  <div className="ws-pop-section-lbl">CATEGORY</div>
-                  <div className="ws-vis-cat-grid" role="group" aria-label="Planet category">
-                    {(
-                      [
-                        ["engineering", "Engineering"],
-                        ["design", "Design & Art"],
-                        ["study", "Study"],
-                        ["music", "Music"],
-                      ] as Array<[PlanetCategory, string]>
-                    ).map(([catId, label]) => (
-                      <button
-                        key={catId}
-                        type="button"
-                        disabled={!isCaptain}
-                        className={`ws-vis-cat-pill ${planet.category === catId ? "is-active" : ""}`}
-                        onClick={() => updatePlanetCategory(catId)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="ws-pop-section-lbl" style={{ marginTop: "8px" }}>
-                    ABOUT THIS PLANET
-                  </div>
-                  <textarea
-                    className="ws-vis-about-input"
-                    rows={3}
-                    maxLength={320}
-                    disabled={!isCaptain}
-                    placeholder="Describe what this Planet is about..."
-                    value={aboutDraft}
-                    onChange={(e) => setAboutDraft(e.target.value)}
-                    onBlur={commitPlanetAbout}
-                  />
-
-                  <div className="ws-menu-divider" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      setModal("publish");
-                    }}
-                  >
-                    <span>Selective publish settings...</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              ref={aboutBtnRef}
+              type="button"
+              className={`ws-rail-btn ws-rail-about ${railFlyout === "about" ? "is-active" : ""} ${
+                genieBounceBtn === "about" ? "is-genie-dock-bounce" : ""
+              }`}
+              onClick={() => toggleRailFlyout("about")}
+              title={`About & Category (${formatCategoryLabel(planet.category)})`}
+              aria-label="About Planet and Category"
+              aria-expanded={railFlyout === "about"}
+            >
+              <InfoIcon size={16} />
+              <span className="ws-rail-lbl">About</span>
+            </button>
 
             <button
               ref={crewBtnRef}
@@ -1393,241 +1333,35 @@ export function WorkspaceApp({
               <span className="ws-rail-lbl">Share</span>
             </button>
 
-            <div className="ws-rail-anchor">
-              <button
-                type="button"
-                className={`ws-rail-btn ws-rail-export ${railFlyout === "export" ? "is-active" : ""} ${
-                  genieBounceBtn === "export" ? "is-genie-dock-bounce" : ""
-                }`}
-                onClick={() => toggleRailFlyout("export")}
-                title="Export Document, Board, Chat, or .orbit Archive"
-                aria-label="Export options"
-                aria-expanded={railFlyout === "export"}
-              >
-                <ExportIcon size={16} />
-                <span className="ws-rail-lbl">Export</span>
-              </button>
+            <button
+              ref={exportBtnRef}
+              type="button"
+              className={`ws-rail-btn ws-rail-export ${railFlyout === "export" ? "is-active" : ""} ${
+                genieBounceBtn === "export" ? "is-genie-dock-bounce" : ""
+              }`}
+              onClick={() => toggleRailFlyout("export")}
+              title="Export Document, Board, Chat, or .orbit Archive"
+              aria-label="Export options"
+              aria-expanded={railFlyout === "export"}
+            >
+              <ExportIcon size={16} />
+              <span className="ws-rail-lbl">Export</span>
+            </button>
 
-              {renderedFlyout === "export" && (
-                <div
-                  className={`ws-rail-flyout ws-genie-rail-top is-genie-${flyoutPhase}`}
-                  role="menu"
-                  aria-label="Export formats"
-                >
-                  <div className="ws-pop-section-lbl">EXPORT DOCUMENT</div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      downloadBlob(`${planet.slug}.md`, docRef.current?.getMarkdown() || "", "text/markdown");
-                    }}
-                  >
-                    Markdown (.md)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      const html = buildStandaloneHtml(planet.title, docRef.current?.getHtml() || "<p></p>");
-                      downloadBlob(`${planet.slug}.html`, html, "text/html");
-                    }}
-                  >
-                    HTML Page (.html)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      downloadBlob(`${planet.slug}.txt`, docRef.current?.getText() || "", "text/plain");
-                    }}
-                  >
-                    Plain Text (.txt)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      closeRailFlyout();
-                      const blob = await buildDocxBlob(
-                        planet.title,
-                        docRef.current?.getHtml() || "<p></p>"
-                      );
-                      downloadBlob(
-                        `${planet.slug}.docx`,
-                        blob,
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                      );
-                    }}
-                  >
-                    Word Document (.docx)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      docRef.current?.printPdf();
-                    }}
-                  >
-                    Print / Save PDF (.pdf)
-                  </button>
-
-                  <div className="ws-menu-divider" />
-                  <div className="ws-pop-section-lbl">BOARD &amp; ROOM</div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      closeRailFlyout();
-                      const svg = await boardRef.current?.exportSvg();
-                      if (svg) downloadBlob(`${planet.slug}-board.svg`, svg, "image/svg+xml");
-                    }}
-                  >
-                    Spatial Board (.svg)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      closeRailFlyout();
-                      const png = await boardRef.current?.exportPng();
-                      if (png) downloadBlob(`${planet.slug}-board.png`, png, "image/png");
-                    }}
-                  >
-                    Spatial Board (.png)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      const blob = boardRef.current?.exportExcalidraw();
-                      if (blob) downloadBlob(`${planet.slug}.excalidraw`, blob, "application/json");
-                    }}
-                  >
-                    Excalidraw Scene (.excalidraw)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      if (!syncClient) return;
-                      const txt = formatChatTranscript(readChatEntries(syncClient.ydoc));
-                      downloadBlob(`${planet.slug}-chat.txt`, txt, "text/plain");
-                    }}
-                  >
-                    Chat Transcript (.txt)
-                  </button>
-
-                  <div className="ws-menu-divider" />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      closeRailFlyout();
-                      if (!syncClient) return;
-                      const [svg, png] = await Promise.all([
-                        boardRef.current?.exportSvg() || null,
-                        boardRef.current?.exportPng() || null,
-                      ]);
-                      await exportAllZipBundle({
-                        slug: planet.slug,
-                        docMarkdown: docRef.current?.getMarkdown() || "",
-                        docHtml: docRef.current?.getHtml() || "",
-                        boardElements: boardRef.current?.getElements() || [],
-                        boardSvgBlob: svg,
-                        boardPngBlob: png,
-                        ydoc: syncClient.ydoc,
-                        planet,
-                      });
-                    }}
-                  >
-                    Export All Bundle (.zip)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      if (!syncClient) return;
-                      const snap = buildOrbitSnapshot(
-                        planet,
-                        docRef.current?.getHtml() || "",
-                        docRef.current?.getMarkdown() || "",
-                        boardRef.current?.getElements() || [],
-                        syncClient.ydoc,
-                        true
-                      );
-                      downloadBlob(`${planet.slug}.orbit`, JSON.stringify(snap, null, 2), "application/json");
-                    }}
-                  >
-                    Backup Snapshot (.orbit)
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="ws-rail-anchor">
-              <button
-                type="button"
-                className={`ws-rail-btn ws-rail-import ${railFlyout === "import" ? "is-active" : ""} ${
-                  genieBounceBtn === "import" ? "is-genie-dock-bounce" : ""
-                }`}
-                onClick={() => toggleRailFlyout("import")}
-                title="Import .orbit, Word (.docx), Excalidraw (.excalidraw), or PDF"
-                aria-label="Import files"
-                aria-expanded={railFlyout === "import"}
-              >
-                <ImportIcon size={16} />
-                <span className="ws-rail-lbl">Import</span>
-              </button>
-
-              {renderedFlyout === "import" && (
-                <div
-                  className={`ws-rail-flyout ws-genie-rail-top is-genie-${flyoutPhase}`}
-                  role="menu"
-                  aria-label="Import formats"
-                >
-                  <div className="ws-pop-section-lbl">IMPORT INTO WORKSPACE</div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeRailFlyout();
-                      orbitImportRef.current?.click();
-                    }}
-                  >
-                    <span>Orbit Snapshot (.orbit)</span>
-                    <span className="ws-pop-hint">Full room</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={effectiveDocReadOnly}
-                    onClick={() => {
-                      closeRailFlyout();
-                      docxImportRef.current?.click();
-                    }}
-                  >
-                    <span>Word Document (.docx)</span>
-                    <span className="ws-pop-hint">Doc editor</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={effectiveBoardReadOnly}
-                    onClick={() => {
-                      closeRailFlyout();
-                      excalImportRef.current?.click();
-                    }}
-                  >
-                    <span>Excalidraw File (.excalidraw)</span>
-                    <span className="ws-pop-hint">Board</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={effectiveDocReadOnly}
-                    onClick={() => {
-                      closeRailFlyout();
-                      pdfImportRef.current?.click();
-                    }}
-                  >
-                    <span>PDF → Editable Doc (.pdf)</span>
-                    <span className="ws-pop-hint">Convert</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              ref={importBtnRef}
+              type="button"
+              className={`ws-rail-btn ws-rail-import ${railFlyout === "import" ? "is-active" : ""} ${
+                genieBounceBtn === "import" ? "is-genie-dock-bounce" : ""
+              }`}
+              onClick={() => toggleRailFlyout("import")}
+              title="Import .orbit, Word (.docx), Excalidraw (.excalidraw), or PDF"
+              aria-label="Import files"
+              aria-expanded={railFlyout === "import"}
+            >
+              <ImportIcon size={16} />
+              <span className="ws-rail-lbl">Import</span>
+            </button>
           </div>
 
           <div className="ws-rail-group">
@@ -1649,96 +1383,24 @@ export function WorkspaceApp({
               <span className="ws-rail-lbl">Save</span>
             </button>
 
-            <div className="ws-rail-anchor">
-              <button
-                type="button"
-                className={`ws-rail-btn ws-rail-local ${railFlyout === "telemetry" ? "is-active" : ""} ${
-                  genieBounceBtn === "telemetry" ? "is-genie-dock-bounce" : ""
-                }`}
-                onClick={() => toggleRailFlyout("telemetry")}
-                title={`${modeBadgeLabel}: inspect storage & privacy`}
-                aria-label="Session telemetry and privacy"
-                aria-expanded={railFlyout === "telemetry"}
-              >
-                <span className={`ws-rail-icon-status ${connMode !== "offline" ? "is-verified" : ""}`}>
-                  {connMode !== "offline" ? <ShieldCheckIcon size={16} /> : <ShieldIcon size={16} />}
-                </span>
-                <span className="ws-rail-lbl">
-                  {planet.lifecycle === "persistent" ? "Saved" : "Local"}
-                </span>
-              </button>
-
-              {renderedFlyout === "telemetry" && (
-                <div
-                  className={`ws-rail-flyout ws-rail-flyout-bottom ws-privacy-popover ws-genie-rail-bottom is-genie-${flyoutPhase}`}
-                  role="dialog"
-                  aria-label="Privacy Telemetry"
-                >
-                  <div className="ws-pop-head-row">
-                    <span className={`ws-telemetry-pill-inline ${planet.visibility === "public" ? "is-public" : "is-local"}`}>
-                      {planet.visibility === "public" ? (
-                        <PublishIcon size={13} />
-                      ) : planet.lifecycle === "persistent" ? (
-                        <LockIcon size={13} />
-                      ) : (
-                        <ShieldCheckIcon size={13} />
-                      )}
-                      <span>{modeBadgeLabel}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="ws-icon-btn"
-                      onClick={() => closeRailFlyout()}
-                      aria-label="Close telemetry"
-                    >
-                      <CloseIcon size={12} />
-                    </button>
-                  </div>
-                  <div className="ws-telemetry-row">
-                    <span>Local Store</span>
-                    <code>IndexedDB · {planet.slug}</code>
-                  </div>
-                  <div className="ws-telemetry-row">
-                    <span>Transport</span>
-                    <code>{connMode === "relay" ? "WS Relay + P2P" : "BroadcastChannel"}</code>
-                  </div>
-                  <div className="ws-telemetry-row">
-                    <span>Cloud History</span>
-                    <code>
-                      {planet.lifecycle === "persistent" ? "Registry Only" : "None (Ephemeral)"}
-                    </code>
-                  </div>
-                  <div className="ws-menu-divider" />
-                  <div className="ws-pop-form-actions">
-                    <button
-                      type="button"
-                      className={`ws-ctx-btn ${confirmClearData ? "is-danger" : ""}`}
-                      onClick={() => {
-                        if (!confirmClearData) {
-                          setConfirmClearData(true);
-                          return;
-                        }
-                        clearAllLocalOrbitData();
-                        closeRailFlyout();
-                        onExitHome();
-                      }}
-                    >
-                      {confirmClearData ? "Confirm wipe?" : "Clear local data"}
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-ctx-btn"
-                      onClick={() => {
-                        closeRailFlyout();
-                        setModal("privacy");
-                      }}
-                    >
-                      Full details
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <button
+              ref={telemetryBtnRef}
+              type="button"
+              className={`ws-rail-btn ws-rail-local ${railFlyout === "telemetry" ? "is-active" : ""} ${
+                genieBounceBtn === "telemetry" ? "is-genie-dock-bounce" : ""
+              }`}
+              onClick={() => toggleRailFlyout("telemetry")}
+              title={`${modeBadgeLabel}: inspect storage & privacy`}
+              aria-label="Session telemetry and privacy"
+              aria-expanded={railFlyout === "telemetry"}
+            >
+              <span className={`ws-rail-icon-status ${connMode !== "offline" ? "is-verified" : ""}`}>
+                {connMode !== "offline" ? <ShieldCheckIcon size={16} /> : <ShieldIcon size={16} />}
+              </span>
+              <span className="ws-rail-lbl">
+                {planet.lifecycle === "persistent" ? "Saved" : "Local"}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -1796,38 +1458,390 @@ export function WorkspaceApp({
           </button>
         )}
 
-        {/* Overlapping Bottom-Left Slide-Up Crew Drawer */}
-        <CrewDrawer
-          open={renderedFlyout === "crew"}
-          geniePhase={flyoutPhase}
-          genieDy={crewGenieDy}
-          drawerRef={crewDrawerRef}
-          peers={peers}
-          localPeerId={syncClient?.localPeerId || ""}
-          captainPeerId={captainPeerId}
-          isCaptain={isCaptain}
-          permissions={crewPermissions}
-          onClose={closeRailFlyout}
-          onToggleMute={handleToggleCrewMute}
-          onToggleDocRestrict={handleToggleDocRestrict}
-          onToggleBoardRestrict={handleToggleBoardRestrict}
-          onToggleViewOnly={handleToggleViewOnly}
-          onKickPeer={handleKickPeer}
-          onOpenShare={() => {
-            closeRailFlyout();
-            setModal("share");
-          }}
-        />
+        {/* Framer-style Real-DOM Slice-Warp Genie Windows for all 7 Left-Rail Popups */}
+        <GenieWindow
+          open={railFlyout === "visibility"}
+          anchorRef={visBtnRef}
+          align="top"
+          role="menu"
+          ariaLabel="Planet visibility"
+        >
+          <div className="ws-rail-flyout ws-vis-flyout">
+            <div className="ws-pop-section-lbl">PLANET VISIBILITY</div>
+            <button
+              type="button"
+              className={`ws-vis-option ${planet.visibility !== "public" ? "is-selected-private" : ""}`}
+              onClick={() => switchPlanetVisibility("private")}
+            >
+              <span className="ws-vis-opt-head">
+                <LockIcon size={13} />
+                <span>Private Planet</span>
+              </span>
+              <span className="ws-vis-opt-sub">
+                Invite-only · Works without sign-in · Hidden from Explore
+              </span>
+            </button>
 
-        {/* Left-Rail macOS Genie Music Studio Window (Library, Search, Queue & Playlists) */}
-        <MusicPanel
-          open={renderedFlyout === "music"}
-          geniePhase={flyoutPhase}
-          genieDy={musicGenieDy}
-          drawerRef={musicDrawerRef}
-          onClose={closeRailFlyout}
-          {...sharedMusicProps}
-        />
+            <button
+              type="button"
+              className={`ws-vis-option ${planet.visibility === "public" ? "is-selected-public" : ""}`}
+              onClick={() => switchPlanetVisibility("public")}
+            >
+              <span className="ws-vis-opt-head">
+                <PublishIcon size={13} />
+                <span>Public Planet</span>
+              </span>
+              <span className="ws-vis-opt-sub">
+                Listed live on Explore · Anyone can discover &amp; collaborate
+              </span>
+            </button>
+
+            <div className="ws-menu-divider" />
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                setModal("publish");
+              }}
+            >
+              <span>Selective publish settings...</span>
+            </button>
+          </div>
+        </GenieWindow>
+
+        <GenieWindow
+          open={railFlyout === "about"}
+          anchorRef={aboutBtnRef}
+          align="top"
+          role="dialog"
+          ariaLabel="About Planet and Category"
+        >
+          <AboutPanel
+            category={planet.category}
+            description={planet.description}
+            isCaptain={isCaptain}
+            onUpdateCategory={updatePlanetCategory}
+            onUpdateDescription={updatePlanetAbout}
+            onClose={closeRailFlyout}
+          />
+        </GenieWindow>
+
+        <GenieWindow
+          open={railFlyout === "crew"}
+          anchorRef={crewBtnRef}
+          align="bottom"
+          role="dialog"
+          ariaLabel="Planet Crew"
+        >
+          <CrewDrawer
+            peers={peers}
+            localPeerId={syncClient?.localPeerId || ""}
+            captainPeerId={captainPeerId}
+            isCaptain={isCaptain}
+            permissions={crewPermissions}
+            onClose={closeRailFlyout}
+            onToggleMute={handleToggleCrewMute}
+            onToggleDocRestrict={handleToggleDocRestrict}
+            onToggleBoardRestrict={handleToggleBoardRestrict}
+            onToggleViewOnly={handleToggleViewOnly}
+            onKickPeer={handleKickPeer}
+            onOpenShare={() => {
+              closeRailFlyout();
+              setModal("share");
+            }}
+          />
+        </GenieWindow>
+
+        <GenieWindow
+          open={railFlyout === "music"}
+          anchorRef={musicBtnRef}
+          align="bottom"
+          role="dialog"
+          ariaLabel="Room Music Studio"
+        >
+          <MusicPanel onClose={closeRailFlyout} {...sharedMusicProps} />
+        </GenieWindow>
+
+        <GenieWindow
+          open={railFlyout === "export"}
+          anchorRef={exportBtnRef}
+          align="top"
+          role="menu"
+          ariaLabel="Export formats"
+        >
+          <div className="ws-rail-flyout">
+            <div className="ws-pop-section-lbl">EXPORT DOCUMENT</div>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                downloadBlob(`${planet.slug}.md`, docRef.current?.getMarkdown() || "", "text/markdown");
+              }}
+            >
+              Markdown (.md)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                const html = buildStandaloneHtml(planet.title, docRef.current?.getHtml() || "<p></p>");
+                downloadBlob(`${planet.slug}.html`, html, "text/html");
+              }}
+            >
+              HTML Page (.html)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                downloadBlob(`${planet.slug}.txt`, docRef.current?.getText() || "", "text/plain");
+              }}
+            >
+              Plain Text (.txt)
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                closeRailFlyout();
+                const blob = await buildDocxBlob(
+                  planet.title,
+                  docRef.current?.getHtml() || "<p></p>"
+                );
+                downloadBlob(
+                  `${planet.slug}.docx`,
+                  blob,
+                  "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                );
+              }}
+            >
+              Word Document (.docx)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                docRef.current?.printPdf();
+              }}
+            >
+              Print / Save PDF (.pdf)
+            </button>
+
+            <div className="ws-menu-divider" />
+            <div className="ws-pop-section-lbl">BOARD &amp; ROOM</div>
+            <button
+              type="button"
+              onClick={async () => {
+                closeRailFlyout();
+                const svg = await boardRef.current?.exportSvg();
+                if (svg) downloadBlob(`${planet.slug}-board.svg`, svg, "image/svg+xml");
+              }}
+            >
+              Spatial Board (.svg)
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                closeRailFlyout();
+                const png = await boardRef.current?.exportPng();
+                if (png) downloadBlob(`${planet.slug}-board.png`, png, "image/png");
+              }}
+            >
+              Spatial Board (.png)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                const blob = boardRef.current?.exportExcalidraw();
+                if (blob) downloadBlob(`${planet.slug}.excalidraw`, blob, "application/json");
+              }}
+            >
+              Excalidraw Scene (.excalidraw)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                if (!syncClient) return;
+                const txt = formatChatTranscript(readChatEntries(syncClient.ydoc));
+                downloadBlob(`${planet.slug}-chat.txt`, txt, "text/plain");
+              }}
+            >
+              Chat Transcript (.txt)
+            </button>
+
+            <div className="ws-menu-divider" />
+            <button
+              type="button"
+              onClick={async () => {
+                closeRailFlyout();
+                if (!syncClient) return;
+                const [svg, png] = await Promise.all([
+                  boardRef.current?.exportSvg() || null,
+                  boardRef.current?.exportPng() || null,
+                ]);
+                await exportAllZipBundle({
+                  slug: planet.slug,
+                  docMarkdown: docRef.current?.getMarkdown() || "",
+                  docHtml: docRef.current?.getHtml() || "",
+                  boardElements: boardRef.current?.getElements() || [],
+                  boardSvgBlob: svg,
+                  boardPngBlob: png,
+                  ydoc: syncClient.ydoc,
+                  planet,
+                });
+              }}
+            >
+              Export All Bundle (.zip)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                if (!syncClient) return;
+                const snap = buildOrbitSnapshot(
+                  planet,
+                  docRef.current?.getHtml() || "",
+                  docRef.current?.getMarkdown() || "",
+                  boardRef.current?.getElements() || [],
+                  syncClient.ydoc,
+                  true
+                );
+                downloadBlob(`${planet.slug}.orbit`, JSON.stringify(snap, null, 2), "application/json");
+              }}
+            >
+              Backup Snapshot (.orbit)
+            </button>
+          </div>
+        </GenieWindow>
+
+        <GenieWindow
+          open={railFlyout === "import"}
+          anchorRef={importBtnRef}
+          align="top"
+          role="menu"
+          ariaLabel="Import formats"
+        >
+          <div className="ws-rail-flyout">
+            <div className="ws-pop-section-lbl">IMPORT INTO WORKSPACE</div>
+            <button
+              type="button"
+              onClick={() => {
+                closeRailFlyout();
+                orbitImportRef.current?.click();
+              }}
+            >
+              <span>Orbit Snapshot (.orbit)</span>
+              <span className="ws-pop-hint">Full room</span>
+            </button>
+            <button
+              type="button"
+              disabled={effectiveDocReadOnly}
+              onClick={() => {
+                closeRailFlyout();
+                docxImportRef.current?.click();
+              }}
+            >
+              <span>Word Document (.docx)</span>
+              <span className="ws-pop-hint">Doc editor</span>
+            </button>
+            <button
+              type="button"
+              disabled={effectiveBoardReadOnly}
+              onClick={() => {
+                closeRailFlyout();
+                excalImportRef.current?.click();
+              }}
+            >
+              <span>Excalidraw File (.excalidraw)</span>
+              <span className="ws-pop-hint">Board</span>
+            </button>
+            <button
+              type="button"
+              disabled={effectiveDocReadOnly}
+              onClick={() => {
+                closeRailFlyout();
+                pdfImportRef.current?.click();
+              }}
+            >
+              <span>PDF → Editable Doc (.pdf)</span>
+              <span className="ws-pop-hint">Convert</span>
+            </button>
+          </div>
+        </GenieWindow>
+
+        <GenieWindow
+          open={railFlyout === "telemetry"}
+          anchorRef={telemetryBtnRef}
+          align="bottom"
+          role="dialog"
+          ariaLabel="Privacy Telemetry"
+        >
+          <div className="ws-rail-flyout ws-privacy-popover">
+            <div className="ws-pop-head-row">
+              <span className={`ws-telemetry-pill-inline ${planet.visibility === "public" ? "is-public" : "is-local"}`}>
+                {planet.visibility === "public" ? (
+                  <PublishIcon size={13} />
+                ) : planet.lifecycle === "persistent" ? (
+                  <LockIcon size={13} />
+                ) : (
+                  <ShieldCheckIcon size={13} />
+                )}
+                <span>{modeBadgeLabel}</span>
+              </span>
+              <button
+                type="button"
+                className="ws-icon-btn"
+                onClick={() => closeRailFlyout()}
+                aria-label="Close telemetry"
+              >
+                <CloseIcon size={12} />
+              </button>
+            </div>
+            <div className="ws-telemetry-row">
+              <span>Local Store</span>
+              <code>IndexedDB · {planet.slug}</code>
+            </div>
+            <div className="ws-telemetry-row">
+              <span>Transport</span>
+              <code>{connMode === "relay" ? "WS Relay + P2P" : "BroadcastChannel"}</code>
+            </div>
+            <div className="ws-telemetry-row">
+              <span>Cloud History</span>
+              <code>
+                {planet.lifecycle === "persistent" ? "Registry Only" : "None (Ephemeral)"}
+              </code>
+            </div>
+            <div className="ws-menu-divider" />
+            <div className="ws-pop-form-actions">
+              <button
+                type="button"
+                className={`ws-ctx-btn ${confirmClearData ? "is-danger" : ""}`}
+                onClick={() => {
+                  if (!confirmClearData) {
+                    setConfirmClearData(true);
+                    return;
+                  }
+                  clearAllLocalOrbitData();
+                  closeRailFlyout();
+                  onExitHome();
+                }}
+              >
+                {confirmClearData ? "Confirm wipe?" : "Clear local data"}
+              </button>
+              <button
+                type="button"
+                className="ws-ctx-btn"
+                onClick={() => {
+                  closeRailFlyout();
+                  setModal("privacy");
+                }}
+              >
+                Full details
+              </button>
+            </div>
+          </div>
+        </GenieWindow>
 
         {/* Split Workspace Panes */}
         <main className="ws-body" ref={bodyRef}>

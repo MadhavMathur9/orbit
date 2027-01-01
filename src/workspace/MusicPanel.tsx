@@ -21,10 +21,6 @@ import {
 } from "./music-engine.ts";
 
 interface MusicPanelProps {
-  open?: boolean;
-  geniePhase?: "in" | "out";
-  genieDy?: number;
-  drawerRef?: React.RefObject<HTMLDivElement | null>;
   isMobileSheet?: boolean;
   music: MusicViewState | null;
   anySpeaking: boolean;
@@ -91,10 +87,6 @@ function TrackRowMain({
 }
 
 export function MusicPanel({
-  open = true,
-  geniePhase = "in",
-  genieDy = -180,
-  drawerRef,
   isMobileSheet = false,
   music,
   anySpeaking: _anySpeaking,
@@ -142,21 +134,10 @@ export function MusicPanel({
     return music.playlists.find((p) => p.id === selectedPlaylistId) || null;
   }, [music, selectedPlaylistId]);
 
-  if (!isMobileSheet && !open) return null;
-
   if (!music) {
     return (
       <aside
-        ref={drawerRef}
-        className={
-          isMobileSheet
-            ? "ws-music-mobile-studio"
-            : `ws-music-drawer ws-genie-music is-genie-${geniePhase}`
-        }
-        style={
-          isMobileSheet ? undefined : ({ "--music-genie-dy": `${genieDy}px` } as React.CSSProperties)
-        }
-        role="dialog"
+        className={isMobileSheet ? "ws-music-mobile-studio" : "ws-music-drawer"}
         aria-label="Room Music Studio"
       >
         <div className="ws-music-drawer-head">
@@ -202,16 +183,7 @@ export function MusicPanel({
 
   return (
     <aside
-      ref={drawerRef}
-      className={
-        isMobileSheet
-          ? "ws-music-mobile-studio"
-          : `ws-music-drawer ws-genie-music is-genie-${geniePhase}`
-      }
-      style={
-        isMobileSheet ? undefined : ({ "--music-genie-dy": `${genieDy}px` } as React.CSSProperties)
-      }
-      role="dialog"
+      className={isMobileSheet ? "ws-music-mobile-studio" : "ws-music-drawer"}
       aria-label="Room Music Studio"
     >
       <div className="ws-music-drawer-head">

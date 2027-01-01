@@ -20,10 +20,6 @@ export interface CrewPermission {
 }
 
 interface CrewDrawerProps {
-  open: boolean;
-  geniePhase?: "in" | "out";
-  genieDy?: number;
-  drawerRef: React.RefObject<HTMLDivElement | null>;
   peers: PeerPresence[];
   localPeerId: string;
   captainPeerId: string | null;
@@ -39,10 +35,6 @@ interface CrewDrawerProps {
 }
 
 export function CrewDrawer({
-  open,
-  geniePhase = "in",
-  genieDy = -260,
-  drawerRef,
   peers,
   localPeerId,
   captainPeerId,
@@ -87,14 +79,9 @@ export function CrewDrawer({
     });
   }, [peers, query, captainPeerId, localPeerId, permissions]);
 
-  if (!open) return null;
-
   return (
     <aside
-      ref={drawerRef}
-      className={`ws-crew-drawer ws-genie-crew is-genie-${geniePhase}`}
-      style={{ "--crew-genie-dy": `${genieDy}px` } as React.CSSProperties}
-      role="dialog"
+      className="ws-crew-drawer"
       aria-label="Planet Crew"
     >
       <div className="ws-crew-head">

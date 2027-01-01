@@ -4,7 +4,13 @@ import { createDiagnostic } from "../observability.mjs";
 const { Pool } = pg;
 const SLUG_RE = /^[a-z0-9_-]{1,64}$/;
 const ALLOWED_VISIBILITIES = new Set(["private", "unlisted", "public"]);
-const ALLOWED_CATEGORIES = new Set(["engineering", "design", "study", "music"]);
+const CATEGORY_RE = /^[a-zA-Z0-9][a-zA-Z0-9 &/_+-]{0,39}$/;
+
+function sanitizeCategory(raw) {
+  const clean = String(raw || "").trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!clean || !CATEGORY_RE.test(clean)) return "engineering";
+  return clean;
+}
 
 const DDL_MIGRATION = `
 CREATE TABLE IF NOT EXISTS users (
@@ -89,7 +95,7 @@ function sanitizePlanetInput(raw = {}) {
     });
   }
   const visibility = ALLOWED_VISIBILITIES.has(raw.visibility) ? raw.visibility : "private";
-  const category = ALLOWED_CATEGORIES.has(raw.category) ? raw.category : "engineering";
+  const category = sanitizeCategory(raw.category);
   const lifecycle = raw.lifecycle === "persistent" ? "persistent" : "ephemeral";
   return {
     slug,
@@ -267,14 +273,15 @@ export async function createPostgresService({ url, obs } = {}) {
     async listPublicPlanets({ q = "", category = "", limit = 40 } = {}) {
       const safeLimit = Math.min(100, Math.max(1, Number(limit) || 40));
       const cleanQ = String(q || "").trim().slice(0, 120);
-      const cleanCat = ALLOWED_CATEGORIES.has(category) ? category : "";
+      const rawCat = String(category || "").trim().replace(/\s+/g, " ").slice(0, 40);
+      const cleanCat = rawCat && CATEGORY_RE.test(rawCat) ? rawCat : "";
 
       if (mode === "live" && pool) {
         const params = [];
         const clauses = ["visibility = 'public'", "archived = FALSE"];
         if (cleanCat) {
           params.push(cleanCat);
-          clauses.push(`category = $${params.length}`);
+          clauses.push(`LOWER(category) = LOWER($${params.length})`);
         }
         if (cleanQ) {
           params.push(cleanQ);
@@ -289,10 +296,11 @@ export async function createPostgresService({ url, obs } = {}) {
       }
 
       const lowerQ = cleanQ.toLowerCase();
+      const lowerCat = cleanCat.toLowerCase();
       return Array.from(memPlanets.values())
         .filter((p) => {
           if (p.visibility !== "public" || p.archived) return false;
-          if (cleanCat && p.category !== cleanCat) return false;
+          if (lowerCat && String(p.category || "").toLowerCase() !== lowerCat) return false;
           if (lowerQ && !`${p.title} ${p.description} ${p.category}`.toLowerCase().includes(lowerQ)) {
             return false;
           }

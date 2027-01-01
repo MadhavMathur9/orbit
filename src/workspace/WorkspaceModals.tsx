@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  PLANET_CATEGORY_GROUPS,
   clearAllLocalOrbitData,
+  formatCategoryLabel,
+  isPremadeCategory,
   type PlanetCategory,
   type PlanetRecord,
   type PlanetVisibility,
@@ -61,6 +64,15 @@ export function WorkspaceModals({
   const [pubSummary, setPubSummary] = useState(planet.published?.summary || planet.description);
   const [pubCategory, setPubCategory] = useState<PlanetCategory>(planet.category);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  useEffect(() => {
+    if (modal === "publish") {
+      setPubTitle(planet.title);
+      setPubSummary(planet.published?.summary || planet.description);
+      setPubCategory(planet.category);
+      setPubMode(planet.published?.mode || "snapshot");
+    }
+  }, [modal, planet.title, planet.description, planet.category, planet.published]);
 
   if (!modal) return null;
 
@@ -377,10 +389,20 @@ export function WorkspaceModals({
                     value={pubCategory}
                     onChange={(e) => setPubCategory(e.target.value as PlanetCategory)}
                   >
-                    <option value="engineering">Engineering</option>
-                    <option value="design">Design &amp; Art</option>
-                    <option value="study">Study &amp; Research</option>
-                    <option value="music">Music &amp; Chill</option>
+                    {!isPremadeCategory(pubCategory) && (
+                      <optgroup label="Custom">
+                        <option value={pubCategory}>{formatCategoryLabel(pubCategory)}</option>
+                      </optgroup>
+                    )}
+                    {PLANET_CATEGORY_GROUPS.map((group) => (
+                      <optgroup key={group.id} label={group.label}>
+                        {group.categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                 </div>
 

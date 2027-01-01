@@ -955,21 +955,21 @@
         </header>
 
         <div class="dashboard-toolbar">
-          <div class="filter-bar" role="group" aria-label="Filter by category">
+          <div class="filter-bar" id="explore-cat-filters" role="group" aria-label="Filter by category">
             <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">
               All
             </button>
-            <button type="button" class="filter-btn" data-filter="engineering" aria-pressed="false">
-              Engineering
+            <button type="button" class="filter-btn" data-filter="corporate" aria-pressed="false">
+              Corporate
             </button>
-            <button type="button" class="filter-btn" data-filter="design" aria-pressed="false">
-              Design &amp; Art
+            <button type="button" class="filter-btn" data-filter="tech" aria-pressed="false">
+              Tech
             </button>
-            <button type="button" class="filter-btn" data-filter="study" aria-pressed="false">
-              Study &amp; Research
+            <button type="button" class="filter-btn" data-filter="creative" aria-pressed="false">
+              Creative
             </button>
-            <button type="button" class="filter-btn" data-filter="music" aria-pressed="false">
-              Music &amp; Chill
+            <button type="button" class="filter-btn" data-filter="academia" aria-pressed="false">
+              Academia
             </button>
           </div>
 
@@ -1287,12 +1287,49 @@
                 />
               </div>
               <div class="dash-new-field">
-                <span class="dash-new-lbl">Category</span>
-                <div class="dash-cat-pills" role="group" aria-label="Planet category">
-                  <button type="button" class="dash-cat-pill is-active" data-dash-new-cat="engineering" aria-pressed="true">Engineering</button>
-                  <button type="button" class="dash-cat-pill" data-dash-new-cat="design" aria-pressed="false">Design &amp; Art</button>
-                  <button type="button" class="dash-cat-pill" data-dash-new-cat="study" aria-pressed="false">Study</button>
-                  <button type="button" class="dash-cat-pill" data-dash-new-cat="music" aria-pressed="false">Music</button>
+                <label class="dash-new-lbl" for="dash-new-category">Category</label>
+                <div class="dash-cat-select-row">
+                  <select id="dash-new-category" class="dash-new-input dash-cat-select">
+                    <optgroup label="Corporate &amp; Business">
+                      <option value="product">Product</option>
+                      <option value="strategy">Strategy</option>
+                      <option value="marketing">Marketing</option>
+                      <option value="finance">Finance</option>
+                      <option value="operations">Operations</option>
+                    </optgroup>
+                    <optgroup label="Engineering &amp; Tech">
+                      <option value="engineering" selected>Engineering</option>
+                      <option value="ai-data">AI &amp; Data</option>
+                      <option value="architecture">Architecture</option>
+                      <option value="devops">DevOps</option>
+                      <option value="security">Security</option>
+                    </optgroup>
+                    <optgroup label="Creative &amp; Media">
+                      <option value="design">Design &amp; Art</option>
+                      <option value="writing">Writing</option>
+                      <option value="music">Music &amp; Audio</option>
+                      <option value="film-media">Film &amp; Media</option>
+                      <option value="gaming">Gaming</option>
+                    </optgroup>
+                    <optgroup label="Academia &amp; Research">
+                      <option value="study">Study</option>
+                      <option value="research">Research</option>
+                      <option value="science">Science</option>
+                      <option value="mathematics">Mathematics</option>
+                      <option value="humanities">Humanities</option>
+                    </optgroup>
+                    <optgroup label="Custom">
+                      <option value="__custom__">+ Custom category...</option>
+                    </optgroup>
+                  </select>
+                  <input
+                    id="dash-new-custom-cat"
+                    class="dash-new-input"
+                    type="text"
+                    maxlength="32"
+                    placeholder="Enter custom category..."
+                    hidden
+                  />
                 </div>
               </div>
             </div>

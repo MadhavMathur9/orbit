@@ -7,13 +7,17 @@ import {
   deletePlanet,
   deletePlanetIndexedDb,
   ensurePlanetForSlug,
+  formatCategoryLabel,
+  getCategoryGroup,
   getLocalIdentity,
+  isPremadeCategory,
   listPublicPlanets,
   listUserPlanets,
   purgeExpiredEphemeralPlanets,
   randomPlanetSlug,
   refreshPublicPlanetsFromServer,
   reportPlanet,
+  sanitizeCategory,
   updateLocalCallsign,
   upsertPlanet,
   wasPlanetLocallyExpired,
@@ -184,9 +188,7 @@ export function initLandingUi(
     document.querySelectorAll<HTMLButtonElement>("[data-layout-btn]")
   );
 
-  const filterButtons = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("[data-filter]")
-  );
+  const exploreCatFilters = document.getElementById("explore-cat-filters");
   const statusButtons = Array.from(
     document.querySelectorAll<HTMLButtonElement>("[data-status-filter]")
   );
@@ -237,22 +239,15 @@ export function initLandingUi(
   const dashCreatePublicBtn = document.getElementById("dash-create-public-btn");
   const dashNewTitle = document.getElementById("dash-new-title") as HTMLInputElement | null;
   const dashNewAbout = document.getElementById("dash-new-about") as HTMLInputElement | null;
-  const dashNewCatBtns = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("[data-dash-new-cat]")
-  );
-  let dashSelectedCategory: PlanetRecord["category"] = "engineering";
-  for (const btn of dashNewCatBtns) {
-    btn.addEventListener("click", () => {
-      const cat = btn.dataset.dashNewCat as PlanetRecord["category"] | undefined;
-      if (!cat) return;
-      dashSelectedCategory = cat;
-      for (const other of dashNewCatBtns) {
-        const active = other === btn;
-        other.classList.toggle("is-active", active);
-        other.setAttribute("aria-pressed", String(active));
-      }
-    });
-  }
+  const dashNewCategory = document.getElementById("dash-new-category") as HTMLSelectElement | null;
+  const dashNewCustomCat = document.getElementById("dash-new-custom-cat") as HTMLInputElement | null;
+  dashNewCategory?.addEventListener("change", () => {
+    const isCustom = dashNewCategory.value === "__custom__";
+    if (dashNewCustomCat) {
+      dashNewCustomCat.hidden = !isCustom;
+      if (isCustom) dashNewCustomCat.focus();
+    }
+  });
   const dashPrivateBadge = document.getElementById("dash-private-badge");
   const dashSearch = document.getElementById("dash-search") as HTMLInputElement | null;
   const dashSearchWrap = dashSearch?.closest<HTMLElement>(".dash-search-wrap") || null;
@@ -509,10 +504,14 @@ export function initLandingUi(
     let visibleCount = 0;
 
     for (const card of cards) {
-      const cat = card.dataset.category || "";
+      const cat = (card.dataset.category || "").toLowerCase();
+      const group = (card.dataset.categoryGroup || "").toLowerCase();
       const st = card.dataset.status || "";
       const text = (card.textContent || "").toLowerCase();
-      const matchCat = activeCategory === "all" || cat === activeCategory;
+      const matchCat =
+        activeCategory === "all" ||
+        group === activeCategory.toLowerCase() ||
+        cat === activeCategory.toLowerCase();
       const matchStatus = activeStatus === "all" || st === activeStatus;
       const matchQuery = !q || text.includes(q);
       const show = matchCat && matchStatus && matchQuery;
@@ -541,11 +540,36 @@ export function initLandingUi(
     if (statPlanetsEl) statPlanetsEl.textContent = String(userPubs.length);
     if (statOrbitingEl) statOrbitingEl.textContent = String(totalOrbiting);
 
+    // Dynamically append filter pills for any live custom categories
+    if (exploreCatFilters) {
+      for (const el of Array.from(exploreCatFilters.querySelectorAll("[data-dynamic-cat-filter]"))) {
+        el.remove();
+      }
+      const seenCustom = new Set<string>();
+      for (const p of userPubs) {
+        if (!isPremadeCategory(p.category)) {
+          const key = p.category.toLowerCase();
+          if (!seenCustom.has(key)) {
+            seenCustom.add(key);
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `filter-btn ${activeCategory.toLowerCase() === key ? "is-active" : ""}`;
+            btn.dataset.filter = p.category;
+            btn.setAttribute("data-dynamic-cat-filter", "true");
+            btn.setAttribute("aria-pressed", String(activeCategory.toLowerCase() === key));
+            btn.textContent = formatCategoryLabel(p.category);
+            exploreCatFilters.append(btn);
+          }
+        }
+      }
+    }
+
     for (const p of userPubs) {
       const pub = p.published!;
       const card = document.createElement("article");
       card.className = "planet-card";
       card.dataset.category = p.category;
+      card.dataset.categoryGroup = getCategoryGroup(p.category);
       card.dataset.status = pub.mode === "live" ? "live" : "snapshot";
       card.setAttribute("data-dynamic-explore", "true");
 
@@ -553,7 +577,7 @@ export function initLandingUi(
       top.className = "planet-card-top";
       const cat = document.createElement("span");
       cat.className = "planet-cat";
-      cat.textContent = p.category.toUpperCase();
+      cat.textContent = formatCategoryLabel(p.category).toUpperCase();
       const state = document.createElement("span");
       state.className = "planet-state";
       if (pub.mode === "live") {
@@ -1060,9 +1084,18 @@ export function initLandingUi(
   const readDashCreateDraft = () => {
     const title = dashNewTitle?.value.trim() || undefined;
     const description = dashNewAbout?.value.trim() || undefined;
-    const category = dashSelectedCategory;
+    const rawCat =
+      dashNewCategory?.value === "__custom__"
+        ? dashNewCustomCat?.value.trim() || "engineering"
+        : dashNewCategory?.value || "engineering";
+    const category = sanitizeCategory(rawCat);
     if (dashNewTitle) dashNewTitle.value = "";
     if (dashNewAbout) dashNewAbout.value = "";
+    if (dashNewCustomCat) {
+      dashNewCustomCat.value = "";
+      dashNewCustomCat.hidden = true;
+    }
+    if (dashNewCategory) dashNewCategory.value = "engineering";
     return { title, description, category };
   };
 
@@ -1695,17 +1728,18 @@ export function initLandingUi(
     });
   }
 
-  for (const btn of filterButtons) {
-    btn.addEventListener("click", () => {
-      activeCategory = btn.dataset.filter || "all";
-      for (const b of filterButtons) {
-        const active = b === btn;
-        b.classList.toggle("is-active", active);
-        b.setAttribute("aria-pressed", String(active));
-      }
-      applyExploreFilters();
-    });
-  }
+  exploreCatFilters?.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-filter]");
+    if (!btn) return;
+    activeCategory = btn.dataset.filter || "all";
+    const allBtns = Array.from(exploreCatFilters.querySelectorAll<HTMLButtonElement>("[data-filter]"));
+    for (const b of allBtns) {
+      const active = b === btn;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    }
+    applyExploreFilters();
+  });
 
   for (const btn of statusButtons) {
     btn.addEventListener("click", () => {

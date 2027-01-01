@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import type { PlanetRecord } from "../planet-store.ts";
+import { sanitizeCategory, type PlanetRecord } from "../planet-store.ts";
 import { sanitizeHtml } from "./html-sanitize.ts";
 
 export interface ChatExportEntry {
@@ -535,15 +535,14 @@ export async function parseOrbitSnapshotFile(file: File): Promise<OrbitSnapshotF
   if (!parsed || typeof parsed !== "object" || !parsed.planet || typeof parsed.planet !== "object") {
     throw new Error("Invalid .orbit backup file.");
   }
-  const allowedCats = new Set(["engineering", "design", "study", "music"]);
-  const rawCat = String(parsed.planet.category || "engineering");
+  const cleanCat = sanitizeCategory(parsed.planet.category || "engineering");
   return {
     format: "orbit-planet-snapshot-v1",
     exportedAt: typeof parsed.exportedAt === "number" ? parsed.exportedAt : Date.now(),
     planet: {
       title: String(parsed.planet.title || "Imported Planet").slice(0, 120),
       description: String(parsed.planet.description || "Restored from .orbit snapshot").slice(0, 600),
-      category: (allowedCats.has(rawCat) ? rawCat : "engineering") as PlanetRecord["category"],
+      category: cleanCat,
     },
     docMarkdown: typeof parsed.docMarkdown === "string" ? parsed.docMarkdown.slice(0, 200_000) : "",
     docHtml: typeof parsed.docHtml === "string" ? sanitizeHtml(parsed.docHtml.slice(0, 300_000)) : "",

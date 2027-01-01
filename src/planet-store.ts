@@ -1,6 +1,107 @@
 export type PlanetVisibility = "private" | "unlisted" | "public";
 export type PlanetLifecycle = "ephemeral" | "persistent";
-export type PlanetCategory = "engineering" | "design" | "study" | "music";
+export type PlanetCategory = string;
+export type PlanetCategoryGroupId = "corporate" | "tech" | "creative" | "academia";
+
+export interface PlanetCategoryOption {
+  id: string;
+  label: string;
+  group: PlanetCategoryGroupId;
+}
+
+export interface PlanetCategoryGroup {
+  id: PlanetCategoryGroupId;
+  label: string;
+  shortLabel: string;
+  categories: readonly PlanetCategoryOption[];
+}
+
+export const PLANET_CATEGORY_GROUPS: readonly PlanetCategoryGroup[] = [
+  {
+    id: "corporate",
+    label: "Corporate & Business",
+    shortLabel: "Corporate",
+    categories: [
+      { id: "product", label: "Product", group: "corporate" },
+      { id: "strategy", label: "Strategy", group: "corporate" },
+      { id: "marketing", label: "Marketing", group: "corporate" },
+      { id: "finance", label: "Finance", group: "corporate" },
+      { id: "operations", label: "Operations", group: "corporate" },
+    ],
+  },
+  {
+    id: "tech",
+    label: "Engineering & Tech",
+    shortLabel: "Tech",
+    categories: [
+      { id: "engineering", label: "Engineering", group: "tech" },
+      { id: "ai-data", label: "AI & Data", group: "tech" },
+      { id: "architecture", label: "Architecture", group: "tech" },
+      { id: "devops", label: "DevOps", group: "tech" },
+      { id: "security", label: "Security", group: "tech" },
+    ],
+  },
+  {
+    id: "creative",
+    label: "Creative & Media",
+    shortLabel: "Creative",
+    categories: [
+      { id: "design", label: "Design & Art", group: "creative" },
+      { id: "writing", label: "Writing", group: "creative" },
+      { id: "music", label: "Music & Audio", group: "creative" },
+      { id: "film-media", label: "Film & Media", group: "creative" },
+      { id: "gaming", label: "Gaming", group: "creative" },
+    ],
+  },
+  {
+    id: "academia",
+    label: "Academia & Research",
+    shortLabel: "Academia",
+    categories: [
+      { id: "study", label: "Study", group: "academia" },
+      { id: "research", label: "Research", group: "academia" },
+      { id: "science", label: "Science", group: "academia" },
+      { id: "mathematics", label: "Mathematics", group: "academia" },
+      { id: "humanities", label: "Humanities", group: "academia" },
+    ],
+  },
+];
+
+export const PLANET_CATEGORIES: readonly PlanetCategoryOption[] =
+  PLANET_CATEGORY_GROUPS.flatMap((g) => g.categories);
+
+const CATEGORY_BY_KEY = new Map<string, PlanetCategoryOption>();
+for (const opt of PLANET_CATEGORIES) {
+  CATEGORY_BY_KEY.set(opt.id.toLowerCase(), opt);
+  CATEGORY_BY_KEY.set(opt.label.toLowerCase(), opt);
+}
+
+export function sanitizeCategory(raw: unknown): PlanetCategory {
+  const clean = String(raw ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[^a-zA-Z0-9 &/_+-]/g, "")
+    .trim()
+    .slice(0, 32);
+  if (!clean) return "engineering";
+  const matched = CATEGORY_BY_KEY.get(clean.toLowerCase());
+  return matched ? matched.id : clean;
+}
+
+export function formatCategoryLabel(cat: string): string {
+  const clean = sanitizeCategory(cat);
+  const matched = CATEGORY_BY_KEY.get(clean.toLowerCase());
+  return matched ? matched.label : clean;
+}
+
+export function getCategoryGroup(cat: string): PlanetCategoryGroupId | "custom" {
+  const matched = CATEGORY_BY_KEY.get(String(cat || "").trim().toLowerCase());
+  return matched ? matched.group : "custom";
+}
+
+export function isPremadeCategory(cat: string): boolean {
+  return CATEGORY_BY_KEY.has(String(cat || "").trim().toLowerCase());
+}
 
 export interface PlanetPublishInfo {
   mode: "snapshot" | "live";
@@ -324,7 +425,7 @@ export function createPlanet(opts?: {
     slug,
     title: (opts?.title || "").trim() || `Planet ${slug.toUpperCase()}`,
     description,
-    category: opts?.category || "engineering",
+    category: sanitizeCategory(opts?.category || "engineering"),
     visibility,
     lifecycle: opts?.ownerHandle ? "persistent" : "ephemeral",
     knockGate: false,
@@ -360,7 +461,11 @@ export function createPlanet(opts?: {
 
 export function upsertPlanet(record: PlanetRecord): PlanetRecord {
   const map = loadRegistryMap();
-  const updated: PlanetRecord = { ...record, updatedAt: Date.now() };
+  const updated: PlanetRecord = {
+    ...record,
+    category: sanitizeCategory(record.category),
+    updatedAt: Date.now(),
+  };
   map[updated.slug] = updated;
   saveRegistryMap(map);
   void syncPlanetToBackend(updated);
