@@ -5,7 +5,7 @@ import QRCode from "qrcode";
  * encoding the exact `payload` URL with Medium (15%) error correction.
  */
 export function buildMatrixCells(payload: string): boolean[][] {
-  const safePayload = payload && payload.trim() ? payload.trim() : "https://orbit.app";
+  const safePayload = payload && payload.trim() ? payload.trim() : "https://orbitplanet.xyz";
   const qr = QRCode.create(safePayload, { errorCorrectionLevel: "M" });
   const size = qr.modules.size;
   const data = qr.modules.data;

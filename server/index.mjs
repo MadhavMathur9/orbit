@@ -507,7 +507,7 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
           { urls: "stun:stun1.l.google.com:19302" },
           { urls: "stun:stun.cloudflare.com:3478" },
         ];
-        const turnHost = (process.env.TURN_HOST || "").trim();
+        const turnHost = (process.env.TURN_PUBLIC_HOST || process.env.TURN_HOST || "").trim();
         const turnSecret = (process.env.TURN_SHARED_SECRET || "").trim();
         const turnPort = Number(process.env.TURN_PORT || 3478);
         if (turnHost && turnSecret) {
