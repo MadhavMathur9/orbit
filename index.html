@@ -862,7 +862,7 @@
       <div class="hint-lines">
         <span>Move cursor to disturb</span>
         <span>Drag to orbit · Scroll to explore</span>
-        <span>Click to pulse · Ctrl+Scroll to zoom</span>
+        <span>Click to pulse</span>
       </div>
       <button
         type="button"
@@ -1288,48 +1288,68 @@
               </div>
               <div class="dash-new-field">
                 <label class="dash-new-lbl" for="dash-new-category">Category</label>
-                <div class="dash-cat-select-row">
-                  <select id="dash-new-category" class="dash-new-input dash-cat-select">
-                    <optgroup label="Corporate &amp; Business">
-                      <option value="product">Product</option>
-                      <option value="strategy">Strategy</option>
-                      <option value="marketing">Marketing</option>
-                      <option value="finance">Finance</option>
-                      <option value="operations">Operations</option>
-                    </optgroup>
-                    <optgroup label="Engineering &amp; Tech">
-                      <option value="engineering" selected>Engineering</option>
-                      <option value="ai-data">AI &amp; Data</option>
-                      <option value="architecture">Architecture</option>
-                      <option value="devops">DevOps</option>
-                      <option value="security">Security</option>
-                    </optgroup>
-                    <optgroup label="Creative &amp; Media">
-                      <option value="design">Design &amp; Art</option>
-                      <option value="writing">Writing</option>
-                      <option value="music">Music &amp; Audio</option>
-                      <option value="film-media">Film &amp; Media</option>
-                      <option value="gaming">Gaming</option>
-                    </optgroup>
-                    <optgroup label="Academia &amp; Research">
-                      <option value="study">Study</option>
-                      <option value="research">Research</option>
-                      <option value="science">Science</option>
-                      <option value="mathematics">Mathematics</option>
-                      <option value="humanities">Humanities</option>
-                    </optgroup>
-                    <optgroup label="Custom">
-                      <option value="__custom__">+ Custom category...</option>
-                    </optgroup>
-                  </select>
-                  <input
-                    id="dash-new-custom-cat"
-                    class="dash-new-input"
-                    type="text"
-                    maxlength="32"
-                    placeholder="Enter custom category..."
-                    hidden
-                  />
+                <div class="dash-cat-combobox" id="dash-cat-combobox">
+                  <div class="dash-cat-control">
+                    <span class="dash-cat-lead-icon" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                        <circle cx="7" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                      </svg>
+                    </span>
+                    <input
+                      id="dash-new-category"
+                      class="dash-cat-input"
+                      type="text"
+                      role="combobox"
+                      autocomplete="off"
+                      maxlength="32"
+                      value="Engineering"
+                      placeholder="Type any category or pick below..."
+                      aria-expanded="false"
+                      aria-controls="dash-cat-popover"
+                      aria-autocomplete="list"
+                    />
+                    <button
+                      type="button"
+                      class="dash-cat-clear"
+                      id="dash-cat-clear"
+                      aria-label="Clear category"
+                      title="Clear category"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="dash-cat-toggle"
+                      id="dash-cat-toggle"
+                      aria-label="Toggle category list"
+                      aria-expanded="false"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="dash-cat-popover" id="dash-cat-popover" role="listbox" aria-label="Planet categories" hidden>
+                    <button type="button" class="dash-cat-custom-row" id="dash-cat-custom-row" hidden>
+                      <span class="dash-cat-custom-plus" aria-hidden="true">+</span>
+                      <span class="dash-cat-custom-text" id="dash-cat-custom-text"></span>
+                      <kbd class="dash-cat-kbd">Enter</kbd>
+                    </button>
+
+                    <div class="dash-cat-tabs" id="dash-cat-tabs" role="tablist" aria-label="Category groups">
+                      <button type="button" class="dash-cat-tab is-active" data-dash-cat-group="all" role="tab" aria-selected="true">All</button>
+                      <button type="button" class="dash-cat-tab" data-dash-cat-group="corporate" role="tab" aria-selected="false">Corporate</button>
+                      <button type="button" class="dash-cat-tab" data-dash-cat-group="tech" role="tab" aria-selected="false">Tech</button>
+                      <button type="button" class="dash-cat-tab" data-dash-cat-group="creative" role="tab" aria-selected="false">Creative</button>
+                      <button type="button" class="dash-cat-tab" data-dash-cat-group="academia" role="tab" aria-selected="false">Academia</button>
+                    </div>
+
+                    <div class="dash-cat-grid" id="dash-cat-grid"></div>
+                  </div>
                 </div>
               </div>
             </div>

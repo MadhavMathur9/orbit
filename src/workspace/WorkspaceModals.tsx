@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import {
-  PLANET_CATEGORY_GROUPS,
   clearAllLocalOrbitData,
-  formatCategoryLabel,
-  isPremadeCategory,
   type PlanetCategory,
   type PlanetRecord,
   type PlanetVisibility,
 } from "../planet-store.ts";
+import { CategoryCombobox } from "./CategoryCombobox.tsx";
 import type { ConnectionMode } from "./sync-client.ts";
 import { buildMatrixCells } from "./qr-svg.ts";
 import { OvershootSwitch, RingCheck, TextMorph } from "./motion-primitives.tsx";
@@ -384,26 +382,7 @@ export function WorkspaceModals({
                     maxLength={48}
                     onChange={(e) => setPubTitle(e.target.value)}
                   />
-                  <select
-                    className="ws-input"
-                    value={pubCategory}
-                    onChange={(e) => setPubCategory(e.target.value as PlanetCategory)}
-                  >
-                    {!isPremadeCategory(pubCategory) && (
-                      <optgroup label="Custom">
-                        <option value={pubCategory}>{formatCategoryLabel(pubCategory)}</option>
-                      </optgroup>
-                    )}
-                    {PLANET_CATEGORY_GROUPS.map((group) => (
-                      <optgroup key={group.id} label={group.label}>
-                        {group.categories.map((cat) => (
-                          <option key={cat.id} value={cat.id}>
-                            {cat.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+                  <CategoryCombobox value={pubCategory} onChange={setPubCategory} />
                 </div>
 
                 <div className="ws-field">

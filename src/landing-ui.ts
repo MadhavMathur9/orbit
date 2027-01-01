@@ -2,6 +2,7 @@ import type { OrbitEngine } from "./orbit-engine.ts";
 import { getTheme, subscribeTheme, toggleTheme, type OrbitTheme } from "./theme.ts";
 import {
   CURATED_SEED_SLUGS,
+  PLANET_CATEGORIES,
   clearAllLocalOrbitData,
   createPlanet,
   deletePlanet,
@@ -21,6 +22,7 @@ import {
   updateLocalCallsign,
   upsertPlanet,
   wasPlanetLocallyExpired,
+  type PlanetCategoryGroupId,
   type PlanetRecord,
   type PlanetStarterData,
   type PlanetVisibility,
@@ -239,15 +241,204 @@ export function initLandingUi(
   const dashCreatePublicBtn = document.getElementById("dash-create-public-btn");
   const dashNewTitle = document.getElementById("dash-new-title") as HTMLInputElement | null;
   const dashNewAbout = document.getElementById("dash-new-about") as HTMLInputElement | null;
-  const dashNewCategory = document.getElementById("dash-new-category") as HTMLSelectElement | null;
-  const dashNewCustomCat = document.getElementById("dash-new-custom-cat") as HTMLInputElement | null;
-  dashNewCategory?.addEventListener("change", () => {
-    const isCustom = dashNewCategory.value === "__custom__";
-    if (dashNewCustomCat) {
-      dashNewCustomCat.hidden = !isCustom;
-      if (isCustom) dashNewCustomCat.focus();
+  const dashCatCombobox = document.getElementById("dash-cat-combobox");
+  const dashNewCategory = document.getElementById("dash-new-category") as HTMLInputElement | null;
+  const dashCatClear = document.getElementById("dash-cat-clear") as HTMLButtonElement | null;
+  const dashCatToggle = document.getElementById("dash-cat-toggle") as HTMLButtonElement | null;
+  const dashCatPopover = document.getElementById("dash-cat-popover");
+  const dashCatCustomRow = document.getElementById("dash-cat-custom-row") as HTMLButtonElement | null;
+  const dashCatCustomText = document.getElementById("dash-cat-custom-text");
+  const dashCatTabs = document.getElementById("dash-cat-tabs");
+  const dashCatGrid = document.getElementById("dash-cat-grid");
+
+  let dashCatOpen = false;
+  let dashCatGroup: "all" | PlanetCategoryGroupId = "all";
+  let dashCatFiltering = false;
+  let dashCatSelected = "engineering";
+
+  const makeCheckSvg = (): SVGSVGElement => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2.2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", "M20 6 9 17l-5-5");
+    svg.append(p);
+    return svg;
+  };
+
+  const renderDashCatPopover = (): void => {
+    if (!dashCatGrid || !dashNewCategory) return;
+    const rawVal = dashNewCategory.value.trim();
+    const q = dashCatFiltering ? rawVal.toLowerCase() : "";
+
+    if (dashCatClear) {
+      dashCatClear.hidden = rawVal.length === 0;
+    }
+
+    const showCustomRow =
+      rawVal.length > 0 && !isPremadeCategory(rawVal);
+    if (dashCatCustomRow && dashCatCustomText) {
+      dashCatCustomRow.hidden = !showCustomRow;
+      if (showCustomRow) {
+        dashCatCustomText.textContent = `Use custom "${sanitizeCategory(rawVal)}"`;
+      }
+    }
+
+    if (dashCatTabs) {
+      dashCatTabs.hidden = q.length > 0;
+    }
+
+    const items = PLANET_CATEGORIES.filter((opt) => {
+      if (q) {
+        return (
+          opt.label.toLowerCase().includes(q) ||
+          opt.id.toLowerCase().includes(q) ||
+          opt.group.toLowerCase().includes(q)
+        );
+      }
+      return dashCatGroup === "all" || opt.group === dashCatGroup;
+    });
+
+    dashCatGrid.replaceChildren();
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "dash-cat-empty";
+      empty.textContent = "Press Enter to use this custom category.";
+      dashCatGrid.append(empty);
+      return;
+    }
+
+    const activeKey = sanitizeCategory(rawVal || dashCatSelected).toLowerCase();
+    for (const opt of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isActive = opt.id.toLowerCase() === activeKey;
+      btn.className = `dash-cat-opt ${isActive ? "is-active" : ""}`;
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", String(isActive));
+      const lbl = document.createElement("span");
+      lbl.textContent = opt.label;
+      btn.append(lbl);
+      if (isActive) btn.append(makeCheckSvg());
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        dashCatSelected = opt.id;
+        dashNewCategory.value = opt.label;
+        dashCatFiltering = false;
+        setDashCatOpen(false);
+        renderDashCatPopover();
+      });
+      dashCatGrid.append(btn);
+    }
+  };
+
+  const setDashCatOpen = (nextOpen: boolean): void => {
+    dashCatOpen = nextOpen;
+    if (dashCatCombobox) dashCatCombobox.classList.toggle("is-open", nextOpen);
+    if (dashCatPopover) dashCatPopover.hidden = !nextOpen;
+    if (dashNewCategory) dashNewCategory.setAttribute("aria-expanded", String(nextOpen));
+    if (dashCatToggle) dashCatToggle.setAttribute("aria-expanded", String(nextOpen));
+    if (nextOpen) renderDashCatPopover();
+  };
+
+  dashNewCategory?.addEventListener("focus", () => {
+    dashCatFiltering = false;
+    setDashCatOpen(true);
+  });
+
+  dashNewCategory?.addEventListener("click", () => {
+    if (!dashCatOpen) {
+      dashCatFiltering = false;
+      setDashCatOpen(true);
     }
   });
+
+  dashNewCategory?.addEventListener("input", () => {
+    dashCatFiltering = true;
+    const val = dashNewCategory.value.trim();
+    if (val) dashCatSelected = sanitizeCategory(val);
+    if (!dashCatOpen) setDashCatOpen(true);
+    else renderDashCatPopover();
+  });
+
+  dashNewCategory?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const val = dashNewCategory.value.trim();
+      if (val) {
+        dashCatSelected = sanitizeCategory(val);
+        dashNewCategory.value = formatCategoryLabel(dashCatSelected);
+      }
+      dashCatFiltering = false;
+      setDashCatOpen(false);
+      renderDashCatPopover();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setDashCatOpen(false);
+    }
+  });
+
+  dashCatClear?.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (!dashNewCategory) return;
+    dashNewCategory.value = "";
+    dashCatFiltering = true;
+    dashNewCategory.focus();
+    setDashCatOpen(true);
+  });
+
+  dashCatToggle?.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (dashCatOpen) {
+      setDashCatOpen(false);
+    } else {
+      dashCatFiltering = false;
+      dashNewCategory?.focus();
+      setDashCatOpen(true);
+    }
+  });
+
+  dashCatCustomRow?.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (!dashNewCategory) return;
+    const val = dashNewCategory.value.trim();
+    if (!val) return;
+    dashCatSelected = sanitizeCategory(val);
+    dashNewCategory.value = formatCategoryLabel(dashCatSelected);
+    dashCatFiltering = false;
+    setDashCatOpen(false);
+    renderDashCatPopover();
+  });
+
+  dashCatTabs?.addEventListener("mousedown", (e) => {
+    const tab = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-dash-cat-group]");
+    if (!tab) return;
+    e.preventDefault();
+    const grp = (tab.dataset.dashCatGroup || "all") as "all" | PlanetCategoryGroupId;
+    dashCatGroup = grp;
+    for (const other of Array.from(dashCatTabs.querySelectorAll<HTMLButtonElement>("[data-dash-cat-group]"))) {
+      const active = other === tab;
+      other.classList.toggle("is-active", active);
+      other.setAttribute("aria-selected", String(active));
+    }
+    renderDashCatPopover();
+  });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!dashCatOpen || !dashCatCombobox) return;
+    if (!dashCatCombobox.contains(e.target as Node)) {
+      setDashCatOpen(false);
+    }
+  });
+
+  renderDashCatPopover();
   const dashPrivateBadge = document.getElementById("dash-private-badge");
   const dashSearch = document.getElementById("dash-search") as HTMLInputElement | null;
   const dashSearchWrap = dashSearch?.closest<HTMLElement>(".dash-search-wrap") || null;
@@ -1084,18 +1275,15 @@ export function initLandingUi(
   const readDashCreateDraft = () => {
     const title = dashNewTitle?.value.trim() || undefined;
     const description = dashNewAbout?.value.trim() || undefined;
-    const rawCat =
-      dashNewCategory?.value === "__custom__"
-        ? dashNewCustomCat?.value.trim() || "engineering"
-        : dashNewCategory?.value || "engineering";
+    const rawCat = dashNewCategory?.value.trim() || "engineering";
     const category = sanitizeCategory(rawCat);
     if (dashNewTitle) dashNewTitle.value = "";
     if (dashNewAbout) dashNewAbout.value = "";
-    if (dashNewCustomCat) {
-      dashNewCustomCat.value = "";
-      dashNewCustomCat.hidden = true;
-    }
-    if (dashNewCategory) dashNewCategory.value = "engineering";
+    dashCatSelected = "engineering";
+    dashCatFiltering = false;
+    if (dashNewCategory) dashNewCategory.value = "Engineering";
+    setDashCatOpen(false);
+    renderDashCatPopover();
     return { title, description, category };
   };
 
