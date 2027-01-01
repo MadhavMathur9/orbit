@@ -142,9 +142,10 @@ services:
     environment:
       TURN_HOST: ${TURN_HOST:-13.201.166.164}
       TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
-    command:
-      - sh
+    entrypoint:
+      - /bin/sh
       - -c
+    command:
       - |
         if [ -z "$$TURN_SHARED_SECRET" ]; then
           echo "[coturn] TURN_SHARED_SECRET not set; sleeping idle"
