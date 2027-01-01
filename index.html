@@ -1100,27 +1100,42 @@
         </div>
 
         <form class="auth-form" id="auth-form" novalidate>
-          <div class="field" id="auth-register-fields" hidden>
-            <label class="field" for="auth-callsign">
-              <span class="field-label">CALLSIGN</span>
+          <div class="auth-register-fields" id="auth-register-fields" hidden>
+            <label class="field" for="auth-username">
+              <span class="field-label">UNIQUE USERNAME (@HANDLE)</span>
               <input
                 type="text"
                 class="field-input"
-                id="auth-callsign"
-                placeholder="Vega-42"
+                id="auth-username"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="e.g. aria_chen"
                 maxlength="24"
+              />
+            </label>
+
+            <label class="field" for="auth-display-name">
+              <span class="field-label">DISPLAY NAME</span>
+              <input
+                type="text"
+                class="field-input"
+                id="auth-display-name"
+                autocomplete="name"
+                placeholder="Aria Chen"
+                maxlength="48"
               />
             </label>
           </div>
 
           <label class="field" for="auth-email">
-            <span class="field-label">EMAIL</span>
+            <span class="field-label" id="auth-identifier-label">EMAIL OR @USERNAME</span>
             <input
-              type="email"
+              type="text"
               class="field-input"
               id="auth-email"
-              autocomplete="email"
-              placeholder="you@domain.com"
+              autocomplete="username"
+              placeholder="you@domain.com or @username"
               required
             />
           </label>
@@ -1133,7 +1148,7 @@
               id="auth-password"
               autocomplete="current-password"
               placeholder="••••••••"
-              minlength="6"
+              minlength="8"
               required
             />
           </label>
@@ -1147,7 +1162,7 @@
                 id="auth-confirm"
                 autocomplete="new-password"
                 placeholder="Repeat password"
-                minlength="6"
+                minlength="8"
               />
             </label>
           </div>
@@ -1485,6 +1500,410 @@
       </div>
     </main>
     <input type="file" id="dash-import-file" accept=".orbit,.json" hidden />
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- PAGE 5B: USER ACCOUNT, FRIENDS & TEAMS (/account)                      -->
+  <!-- ====================================================================== -->
+  <section class="page-sub page-account" id="page-account" hidden>
+    <header class="sub-topbar">
+      <div class="sub-topbar-left">
+        <a href="/" class="brand home-brand brand-compact" data-navigate="home" aria-label="ORBIT Home">
+          <svg
+            class="brand-svg"
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="6.2" stroke="currentColor" stroke-width="1.6" />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="10.4"
+              ry="4.2"
+              transform="rotate(-28 12 12)"
+              stroke="currentColor"
+              stroke-opacity="0.65"
+              stroke-width="1.35"
+            />
+          </svg>
+          <span class="brand-name">ORBIT</span>
+        </a>
+      </div>
+
+      <div class="sub-topbar-right">
+        <button
+          type="button"
+          class="theme-toggle-btn"
+          data-theme-toggle
+          aria-label="Switch to light mode"
+          title="Switch to light mode"
+        >
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="auth-btn" data-navigate="dashboard">Your Planets</button>
+        <button type="button" class="auth-btn" data-navigate="explore">Browse Public</button>
+        <div class="auth-slot" data-auth-area data-auth-style="cobalt"></div>
+      </div>
+    </header>
+
+    <main class="acc-shell">
+      <div class="container">
+        <div class="acc-guest-card" id="account-guest-gate" hidden>
+          <p class="eyebrow">ORBIT ACCOUNT</p>
+          <h1 class="acc-title">Sign in to unlock your ORBIT identity.</h1>
+          <p class="acc-subcopy">
+            Claim a unique <code>@username</code>, share a public Planet profile page, add friends on ORBIT, and organize teams.
+          </p>
+          <button type="button" class="btn btn-blue" id="account-guest-signin-btn">
+            Sign in or Register
+          </button>
+        </div>
+
+        <div class="acc-main-shell" id="account-main-shell" hidden>
+          <header class="acc-hero">
+            <div class="acc-hero-identity">
+              <div class="acc-hero-avatar-host" id="account-hero-avatar"></div>
+              <div class="acc-hero-meta">
+                <h1 class="acc-title" id="account-hero-name">Orbit User</h1>
+                <div class="acc-handle-row">
+                  <span class="acc-handle" id="account-hero-handle">@username</span>
+                  <span class="acc-share-url" id="account-share-url">https://orbitplanet.xyz/u/username</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="acc-hero-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="account-copy-link-btn">
+                Copy ID Link
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="account-view-public-btn">
+                View Public Page →
+              </button>
+            </div>
+          </header>
+
+          <nav class="acc-tabs" role="tablist" aria-label="Account sections">
+            <button
+              type="button"
+              class="acc-tab is-active"
+              role="tab"
+              aria-selected="true"
+              data-account-tab="profile"
+            >
+              Profile &amp; Settings
+            </button>
+            <button
+              type="button"
+              class="acc-tab"
+              role="tab"
+              aria-selected="false"
+              data-account-tab="friends"
+            >
+              <span>Friends</span>
+              <span class="acc-tab-badge" id="account-friends-badge" hidden>0</span>
+            </button>
+            <button
+              type="button"
+              class="acc-tab"
+              role="tab"
+              aria-selected="false"
+              data-account-tab="teams"
+            >
+              <span>Teams</span>
+              <span class="acc-tab-badge" id="account-teams-badge" hidden>0</span>
+            </button>
+          </nav>
+
+          <!-- Panel: Profile & Settings -->
+          <section class="acc-panel" data-account-panel="profile">
+            <div class="acc-grid-two">
+              <form class="acc-card" id="account-profile-form" novalidate>
+                <div class="acc-card-head">
+                  <p class="eyebrow">PUBLIC IDENTITY</p>
+                  <h2 class="acc-card-title">Profile &amp; Handle</h2>
+                </div>
+
+                <label class="field" for="acc-username">
+                  <span class="field-label">UNIQUE USERNAME</span>
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="acc-username"
+                    maxlength="24"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    placeholder="your_username"
+                    required
+                  />
+                  <span class="acc-status-note" id="acc-username-status" aria-live="polite"></span>
+                </label>
+
+                <label class="field" for="acc-display-name">
+                  <span class="field-label">DISPLAY NAME</span>
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="acc-display-name"
+                    maxlength="48"
+                    placeholder="Aria Chen"
+                    required
+                  />
+                </label>
+
+                <label class="field" for="acc-bio">
+                  <span class="field-label">BIO / WHAT YOU BUILD</span>
+                  <textarea
+                    class="field-input acc-textarea"
+                    id="acc-bio"
+                    rows="3"
+                    maxlength="220"
+                    placeholder="Distributed systems researcher sharing public whiteboards and notes."
+                  ></textarea>
+                </label>
+
+                <label class="field" for="acc-avatar-url">
+                  <span class="field-label">AVATAR IMAGE URL (OPTIONAL)</span>
+                  <input
+                    type="url"
+                    class="field-input"
+                    id="acc-avatar-url"
+                    maxlength="360"
+                    placeholder="https://..."
+                  />
+                </label>
+
+                <div class="acc-form-footer">
+                  <button type="submit" class="btn btn-blue btn-sm">Save Changes</button>
+                  <p class="auth-feedback" id="acc-profile-feedback" aria-live="polite"></p>
+                </div>
+              </form>
+
+              <div class="acc-card">
+                <div class="acc-card-head">
+                  <p class="eyebrow">SINGLE SIGN-ON</p>
+                  <h2 class="acc-card-title">Connected Accounts</h2>
+                  <p class="acc-card-desc">
+                    Link Google, GitHub, or Twitter to sign into this same Orbit account from anywhere.
+                  </p>
+                </div>
+                <div class="acc-sso-connections" id="acc-sso-connections"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Panel: Friends -->
+          <section class="acc-panel" data-account-panel="friends" hidden>
+            <div class="acc-card acc-card-wide">
+              <div class="acc-card-head">
+                <p class="eyebrow">ORBIT NETWORK</p>
+                <h2 class="acc-card-title">Find Friends by @username</h2>
+                <p class="acc-card-desc">
+                  Add people who have an ORBIT account by their unique username, or visit their shared <code>/u/@username</code> link.
+                </p>
+              </div>
+
+              <form class="acc-friend-add-form" id="acc-friend-add-form">
+                <input
+                  type="text"
+                  class="field-input"
+                  id="acc-friend-username"
+                  placeholder="Search @username or name..."
+                  autocomplete="off"
+                />
+                <button type="submit" class="btn btn-blue btn-sm">Send Friend Request</button>
+              </form>
+              <p class="auth-feedback" id="acc-friend-feedback" aria-live="polite"></p>
+              <div class="acc-search-results" id="acc-friend-search-results" hidden></div>
+            </div>
+
+            <div class="acc-friends-sections">
+              <div class="acc-card">
+                <h3 class="acc-section-lbl">INCOMING REQUESTS</h3>
+                <div class="acc-list-stack" id="acc-friends-incoming"></div>
+              </div>
+              <div class="acc-card">
+                <h3 class="acc-section-lbl">SENT REQUESTS</h3>
+                <div class="acc-list-stack" id="acc-friends-outgoing"></div>
+              </div>
+            </div>
+
+            <div class="acc-card acc-card-wide">
+              <h3 class="acc-section-lbl">YOUR FRIENDS</h3>
+              <div class="acc-list-stack" id="acc-friends-list"></div>
+            </div>
+          </section>
+
+          <!-- Panel: Teams -->
+          <section class="acc-panel" data-account-panel="teams" hidden>
+            <div class="acc-grid-two">
+              <form class="acc-card" id="acc-team-create-form">
+                <div class="acc-card-head">
+                  <p class="eyebrow">COLLABORATIVE CREWS</p>
+                  <h2 class="acc-card-title">Create a Team</h2>
+                  <p class="acc-card-desc">
+                    Every invited teammate must have an ORBIT account. Select friends below or type their <code>@username</code>.
+                  </p>
+                </div>
+
+                <label class="field" for="acc-team-name">
+                  <span class="field-label">TEAM NAME</span>
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="acc-team-name"
+                    maxlength="48"
+                    placeholder="Core Protocol Group"
+                    required
+                  />
+                </label>
+
+                <label class="field" for="acc-team-desc">
+                  <span class="field-label">DESCRIPTION</span>
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="acc-team-desc"
+                    maxlength="160"
+                    placeholder="Architecture reviews and live design jams"
+                  />
+                </label>
+
+                <div class="field">
+                  <span class="field-label">ADD FROM FRIENDS</span>
+                  <div class="acc-friend-picks" id="acc-team-friend-picks"></div>
+                </div>
+
+                <label class="field" for="acc-team-members">
+                  <span class="field-label">OR INVITE BY @USERNAME (COMMA-SEPARATED)</span>
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="acc-team-members"
+                    placeholder="@maya_dev, @arjun_k"
+                  />
+                </label>
+
+                <div class="acc-form-footer">
+                  <button type="submit" class="btn btn-blue btn-sm">Create Team</button>
+                  <p class="auth-feedback" id="acc-team-feedback" aria-live="polite"></p>
+                </div>
+              </form>
+
+              <div class="acc-card">
+                <div class="acc-card-head">
+                  <p class="eyebrow">ACTIVE TEAMS &amp; INVITES</p>
+                  <h2 class="acc-card-title">Your Teams</h2>
+                </div>
+                <div class="acc-list-stack" id="acc-teams-list"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- PAGE 5C: SHAREABLE PUBLIC USER PROFILE (/u/:username)                  -->
+  <!-- ====================================================================== -->
+  <section class="page-sub page-user-profile" id="page-user-profile" hidden>
+    <header class="sub-topbar">
+      <div class="sub-topbar-left">
+        <a href="/" class="brand home-brand brand-compact" data-navigate="home" aria-label="ORBIT Home">
+          <svg
+            class="brand-svg"
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="6.2" stroke="currentColor" stroke-width="1.6" />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="10.4"
+              ry="4.2"
+              transform="rotate(-28 12 12)"
+              stroke="currentColor"
+              stroke-opacity="0.65"
+              stroke-width="1.35"
+            />
+          </svg>
+          <span class="brand-name">ORBIT</span>
+        </a>
+      </div>
+
+      <div class="sub-topbar-right">
+        <button
+          type="button"
+          class="theme-toggle-btn"
+          data-theme-toggle
+          aria-label="Switch to light mode"
+          title="Switch to light mode"
+        >
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="auth-btn" data-navigate="explore">Browse Public</button>
+        <div class="auth-slot" data-auth-area data-auth-style="cobalt"></div>
+      </div>
+    </header>
+
+    <main class="acc-shell">
+      <div class="container">
+        <div class="acc-guest-card" id="user-prof-loading" hidden>
+          <p class="acc-subcopy">Loading Orbit profile...</p>
+        </div>
+
+        <div class="acc-guest-card" id="user-prof-not-found" hidden>
+          <p class="eyebrow">USER NOT FOUND</p>
+          <h1 class="acc-title">No Orbit user with that username.</h1>
+          <p class="acc-subcopy">Double-check the handle or explore live Public Planets instead.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-navigate="explore">
+            Explore Planets
+          </button>
+        </div>
+
+        <div class="user-prof-content" id="user-prof-content" hidden>
+          <header class="acc-hero">
+            <div class="acc-hero-identity">
+              <div class="acc-hero-avatar-host" id="user-prof-avatar"></div>
+              <div class="acc-hero-meta">
+                <h1 class="acc-title" id="user-prof-name">User</h1>
+                <div class="acc-handle-row">
+                  <span class="acc-handle" id="user-prof-username">@user</span>
+                  <span class="acc-joined" id="user-prof-joined">Joined recently</span>
+                </div>
+                <p class="acc-bio-copy" id="user-prof-bio"></p>
+              </div>
+            </div>
+
+            <div class="acc-hero-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="user-prof-copy-btn">
+                Copy ID Link
+              </button>
+              <button type="button" class="btn btn-blue btn-sm" id="user-prof-action-btn">
+                Add Friend
+              </button>
+            </div>
+          </header>
+
+          <section class="user-prof-planets">
+            <div class="acc-section-head">
+              <p class="eyebrow">PUBLISHED &amp; LIVE SPACES</p>
+              <h2 class="acc-card-title">Public Planets</h2>
+            </div>
+            <div class="planets-grid" id="user-prof-planets-grid"></div>
+            <p class="explore-empty" id="user-prof-planets-empty" hidden>
+              This user hasn't published any Public Planets yet.
+            </p>
+          </section>
+        </div>
+      </div>
+    </main>
   </section>
 
   <!-- ====================================================================== -->

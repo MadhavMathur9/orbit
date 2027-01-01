@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { loginAccount, startOAuthFlow } from "../auth-client.ts";
 import {
   clearAllLocalOrbitData,
   type PlanetCategory,
@@ -50,6 +51,9 @@ export function WorkspaceModals({
   onDataCleared,
 }: WorkspaceModalsProps) {
   const [inlineEmail, setInlineEmail] = useState("");
+  const [inlinePassword, setInlinePassword] = useState("");
+  const [inlineAuthBusy, setInlineAuthBusy] = useState(false);
+  const [inlineAuthError, setInlineAuthError] = useState("");
   const [persistChat, setPersistChat] = useState(planet.persistChat);
   const [copyState, setCopyState] = useState<"idle" | "loading" | "done">("idle");
 
@@ -91,14 +95,87 @@ export function WorkspaceModals({
     }
   };
 
-  const handleInlineAuth = (e: React.FormEvent): void => {
+  const handleInlineAuth = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    const clean = inlineEmail.trim();
-    if (!clean || !clean.includes("@")) return;
-    const handle = clean.split("@")[0] || clean;
-    onSignInHandle(handle);
-    setInlineEmail("");
+    const identifier = inlineEmail.trim();
+    const password = inlinePassword;
+    if (!identifier || !password) {
+      setInlineAuthError("Enter your email/@username and password.");
+      return;
+    }
+    setInlineAuthBusy(true);
+    setInlineAuthError("");
+    try {
+      const user = await loginAccount({ identifier, password });
+      setInlineEmail("");
+      setInlinePassword("");
+      onSignInHandle(user.username);
+    } catch (err) {
+      setInlineAuthError(err instanceof Error ? err.message : "Sign-in failed.");
+    } finally {
+      setInlineAuthBusy(false);
+    }
   };
+
+  const renderInlineAuthCard = (promptCopy: string) => (
+    <form className="ws-inline-auth" onSubmit={(e) => void handleInlineAuth(e)}>
+      <p className="ws-muted-copy">{promptCopy}</p>
+      <div className="ws-inline-sso-row">
+        <button
+          type="button"
+          className="ws-inline-sso-btn"
+          onClick={() => startOAuthFlow("google", `/p/${planet.slug}`)}
+        >
+          Google
+        </button>
+        <button
+          type="button"
+          className="ws-inline-sso-btn"
+          onClick={() => startOAuthFlow("github", `/p/${planet.slug}`)}
+        >
+          GitHub
+        </button>
+        <button
+          type="button"
+          className="ws-inline-sso-btn"
+          onClick={() => startOAuthFlow("x", `/p/${planet.slug}`)}
+        >
+          Twitter
+        </button>
+      </div>
+      <div className="ws-inline-auth-stack">
+        <input
+          type="text"
+          className="ws-input"
+          placeholder="Email or @username"
+          value={inlineEmail}
+          onChange={(e) => setInlineEmail(e.target.value)}
+          required
+        />
+        <div className="ws-inline-auth-row">
+          <input
+            type="password"
+            className="ws-input"
+            placeholder="Password (8+ chars)"
+            value={inlinePassword}
+            minLength={8}
+            onChange={(e) => setInlinePassword(e.target.value)}
+            required
+          />
+          <button type="submit" className="ws-btn-blue" disabled={inlineAuthBusy}>
+            {inlineAuthBusy ? "Signing in..." : "Sign in"}
+          </button>
+        </div>
+      </div>
+      {inlineAuthError && <p className="ws-inline-auth-err">{inlineAuthError}</p>}
+      <p className="ws-inline-auth-hint">
+        New to ORBIT?{" "}
+        <a href="/register" className="ws-inline-auth-link">
+          Create a free account
+        </a>
+      </p>
+    </form>
+  );
 
   return (
     <div
@@ -273,25 +350,9 @@ export function WorkspaceModals({
           </div>
           <div className="ws-modal-body">
             {!signedInUser ? (
-              <form className="ws-inline-auth" onSubmit={handleInlineAuth}>
-                <p className="ws-muted-copy">
-                  Sign in below to bind your local host session to a saved account without leaving
-                  this room or losing live edits:
-                </p>
-                <div className="ws-inline-auth-row">
-                  <input
-                    type="email"
-                    className="ws-input"
-                    placeholder="you@domain.com"
-                    value={inlineEmail}
-                    onChange={(e) => setInlineEmail(e.target.value)}
-                    required
-                  />
-                  <button type="submit" className="ws-btn-blue">
-                    Sign in
-                  </button>
-                </div>
-              </form>
+              renderInlineAuthCard(
+                "Sign in to bind your local host session to your ORBIT account without losing live room edits:"
+              )
             ) : (
               <>
                 <p className="ws-muted-copy">
@@ -333,24 +394,9 @@ export function WorkspaceModals({
           </div>
           <div className="ws-modal-body">
             {!signedInUser ? (
-              <form className="ws-inline-auth" onSubmit={handleInlineAuth}>
-                <p className="ws-muted-copy">
-                  Publishing to Explore requires an optional Orbit account (preserves your live workspace):
-                </p>
-                <div className="ws-inline-auth-row">
-                  <input
-                    type="email"
-                    className="ws-input"
-                    placeholder="you@domain.com"
-                    value={inlineEmail}
-                    onChange={(e) => setInlineEmail(e.target.value)}
-                    required
-                  />
-                  <button type="submit" className="ws-btn-blue">
-                    Sign in
-                  </button>
-                </div>
-              </form>
+              renderInlineAuthCard(
+                "Publishing to Explore requires an ORBIT account (your live workspace stays intact):"
+              )
             ) : (
               <>
                 <div className="ws-field">

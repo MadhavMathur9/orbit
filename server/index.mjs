@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { WebSocketServer } from "ws";
 import * as Y from "yjs";
+import { createAuthController } from "./auth.mjs";
 import { attachGeminiMiddleware, getServerGeminiKey } from "./gemini-handler.mjs";
 import {
   OrbitObservability,
@@ -192,10 +193,21 @@ function isValidYjsUpdateBase64(b64) {
 }
 
 function isSpaRoute(pathname) {
-  if (pathname === "/" || pathname === "/explore" || pathname === "/dashboard" || pathname === "/signin") {
+  if (
+    pathname === "/" ||
+    pathname === "/explore" ||
+    pathname === "/dashboard" ||
+    pathname === "/signin" ||
+    pathname === "/register" ||
+    pathname === "/signup" ||
+    pathname === "/account"
+  ) {
     return true;
   }
-  return /^\/p\/[a-zA-Z0-9_-]{1,64}$/.test(pathname);
+  return (
+    /^\/p\/[a-zA-Z0-9_-]{1,64}$/.test(pathname) ||
+    /^\/u\/[a-zA-Z0-9_]{2,32}$/.test(pathname)
+  );
 }
 
 export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
@@ -209,6 +221,16 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
     createPostgresService({ obs }),
     createS3Service({ obs }),
   ]);
+
+  const authController = createAuthController({
+    postgres,
+    redis,
+    obs,
+    sendJson,
+    readJsonBody,
+    getClientIp,
+    isOriginAllowed,
+  });
 
   if (process.env.EMBEDDED_WORKER !== "false") {
     await rabbitmq.startConsumers(registerWorkerHandlers({ postgres, s3, sqliteWal, redis, obs }));
@@ -495,6 +517,11 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
         if (!calledNext) return;
       }
 
+      // 2a. Authentication, OAuth SSO, Account, Friends & Teams REST APIs
+      if (await authController.handleHttpRequest({ req, res, parsedUrl, traceId })) {
+        return;
+      }
+
       // 2b. WebRTC ICE / Dynamic Ephemeral TURN Credentials (RFC 5766 HMAC-SHA1)
       if (pathname === "/api/voice/ice-servers" && req.method === "GET") {
         const rl = await redis.checkRateLimit(`ice:${getClientIp(req)}`, 30, 60);
@@ -592,9 +619,15 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
           sendJson(res, 403, { ok: false, code: "ORBIT_PLANET_FORBIDDEN", traceId });
           return;
         }
+        const authedUser = await authController.getAuthenticatedUser(req).catch(() => null);
+        const requestedOwner = typeof body.ownerHandle === "string" ? body.ownerHandle.trim() : "";
+        const resolvedOwner =
+          authedUser?.username ||
+          (requestedOwner && !requestedOwner.includes("Orbit") ? requestedOwner : null);
         const saved = await postgres.upsertPlanet({
           ...body,
           slug,
+          ownerHandle: resolvedOwner,
           hostSecretHash: existingHash || hashSecret(suppliedSecret),
         });
         if (saved.visibility === "public") {
@@ -712,6 +745,19 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
       res.statusCode = 405;
       res.end("Method Not Allowed");
     } catch (err) {
+      if (err && typeof err === "object" && typeof err.toPublicJSON === "function") {
+        const statusCode =
+          typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 600
+            ? err.statusCode
+            : 400;
+        obs.recordDiagnostic(err);
+        if (!res.headersSent) {
+          sendJson(res, statusCode, err.toPublicJSON());
+        } else {
+          res.end();
+        }
+        return;
+      }
       const diag = obs.recordDiagnostic(
         createDiagnostic({
           code: "ORBIT_HTTP_HANDLER_ERR",

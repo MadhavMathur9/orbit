@@ -1,3 +1,15 @@
+import { createAccountController, type AccountTab } from "./account-ui.ts";
+import {
+  buildAvatarNode,
+  getCachedAuthUser,
+  hydrateAuthSession,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  startOAuthFlow,
+  subscribeAuthUser,
+} from "./auth-client.ts";
+import { AUTH_STORAGE_KEY } from "./landing-ui-keys.ts";
 import type { OrbitEngine } from "./orbit-engine.ts";
 import { getTheme, subscribeTheme, toggleTheme, type OrbitTheme } from "./theme.ts";
 import {
@@ -29,15 +41,25 @@ import {
 } from "./planet-store.ts";
 import { createWordmarkMatrix } from "./wordmark-matrix.ts";
 
-export type AppPage = "home" | "explore" | "learn" | "signin" | "dashboard" | "workspace";
+export type AppPage =
+  | "home"
+  | "explore"
+  | "learn"
+  | "signin"
+  | "dashboard"
+  | "account"
+  | "profile"
+  | "workspace";
 
-export const AUTH_STORAGE_KEY = "orbit_auth_session";
-const USERS_STORAGE_KEY = "orbit_registered_users";
+export { AUTH_STORAGE_KEY };
 
 export function getSignedInUser(): string | null {
+  const cached = getCachedAuthUser();
+  if (cached?.username) return cached.username;
   try {
     const val = localStorage.getItem(AUTH_STORAGE_KEY);
-    return val && val.trim() ? val.trim() : null;
+    if (!val || !val.trim() || val.includes("·")) return null;
+    return val.trim();
   } catch {
     return null;
   }
@@ -50,6 +72,7 @@ export function isUserSignedIn(): boolean {
 interface RouteMatch {
   page: AppPage;
   slug?: string;
+  username?: string;
 }
 
 function resolveRouteFromLocation(): RouteMatch {
@@ -58,6 +81,13 @@ function resolveRouteFromLocation(): RouteMatch {
   if (path.startsWith("/p/")) {
     const slug = rawPath.slice(3).split("/")[0]?.trim() || randomPlanetSlug();
     return { page: "workspace", slug };
+  }
+  if (path === "/account" || path.startsWith("/account/")) {
+    return { page: "account" };
+  }
+  const profileMatch = rawPath.match(/^\/u\/([a-zA-Z0-9_-]{1,32})\/?$/);
+  if (profileMatch) {
+    return { page: "profile", username: profileMatch[1].toLowerCase() };
   }
   if (path === "/dashboard" || path.startsWith("/dashboard/")) {
     return { page: "dashboard" };
@@ -82,27 +112,6 @@ function resolveAuthModeFromLocation(): "signin" | "register" {
     return "register";
   }
   return "signin";
-}
-
-function loadRegisteredUsers(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveRegisteredUser(email: string, callsign: string): void {
-  try {
-    const users = loadRegisteredUsers();
-    users[email.toLowerCase()] = callsign;
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-  } catch {
-    // ignore storage errors
-  }
 }
 
 function measureHeroObstacles(canvas: HTMLCanvasElement): [number, number, number, number][] {
@@ -152,7 +161,7 @@ function measureHeroObstacles(canvas: HTMLCanvasElement): [number, number, numbe
 
   const actionButtons = Array.from(
     document.querySelectorAll<HTMLElement>(
-      "#hero-actions .btn, .home-auth-slot button, .home-auth-slot .auth-user-pill"
+      "#hero-actions .btn, .home-auth-slot button, .home-auth-slot .auth-avatar-btn"
     )
   );
   for (const btn of actionButtons) {
@@ -179,6 +188,8 @@ export function initLandingUi(
   const pageExplore = document.getElementById("page-explore");
   const pageSignin = document.getElementById("page-signin");
   const pageDashboard = document.getElementById("page-dashboard");
+  const pageAccount = document.getElementById("page-account");
+  const pageUserProfile = document.getElementById("page-user-profile");
   const pageWorkspace = document.getElementById("page-workspace");
   const workspaceRoot = document.getElementById("workspace-root");
 
@@ -452,7 +463,9 @@ export function initLandingUi(
   const authSubtitle = document.getElementById("auth-subtitle");
   const authRegisterFields = document.getElementById("auth-register-fields");
   const authConfirmWrap = document.getElementById("auth-confirm-wrap");
-  const authCallsign = document.getElementById("auth-callsign") as HTMLInputElement | null;
+  const authUsername = document.getElementById("auth-username") as HTMLInputElement | null;
+  const authDisplayName = document.getElementById("auth-display-name") as HTMLInputElement | null;
+  const authIdentifierLabel = document.getElementById("auth-identifier-label");
   const authEmail = document.getElementById("auth-email") as HTMLInputElement | null;
   const authPassword = document.getElementById("auth-password") as HTMLInputElement | null;
   const authConfirm = document.getElementById("auth-confirm") as HTMLInputElement | null;
@@ -482,6 +495,8 @@ export function initLandingUi(
   const initialRoute = resolveRouteFromLocation();
   let activePage: AppPage = initialRoute.page;
   let activeSlug: string | undefined = initialRoute.slug;
+  let activeProfileUsername: string | undefined = initialRoute.username;
+  let pendingAccountTab: AccountTab = "profile";
   let returnPage: AppPage = activePage === "signin" ? "home" : activePage;
   let authMode: "signin" | "register" = resolveAuthModeFromLocation();
   let modalOpen = false;
@@ -801,6 +816,16 @@ export function initLandingUi(
 
       const actions = document.createElement("div");
       actions.className = "planet-card-actions";
+      if (p.ownerHandle && !p.ownerHandle.includes("·")) {
+        const hostBtn = document.createElement("button");
+        hostBtn.type = "button";
+        hostBtn.className = "card-report-btn";
+        hostBtn.textContent = `@${p.ownerHandle}`;
+        hostBtn.title = `View @${p.ownerHandle}'s public Planets`;
+        hostBtn.addEventListener("click", () => navigate("profile", true, p.ownerHandle!));
+        actions.append(hostBtn);
+      }
+
       const rBtn = document.createElement("button");
       rBtn.type = "button";
       rBtn.className = "card-report-btn";
@@ -1103,8 +1128,16 @@ export function initLandingUi(
     }
     if (authSubtitle) {
       authSubtitle.textContent = isReg
-        ? "Register once to persist your Planets, callsign, and Explore publications."
-        : "Sign in to keep persistent Planets, custom callsigns, and published artefacts in sync.";
+        ? "Pick a unique @username to persist Planets, add friends, and create teams."
+        : "Sign in with Google, GitHub, Twitter, or your email/@username and password.";
+    }
+    if (authIdentifierLabel) {
+      authIdentifierLabel.textContent = isReg ? "EMAIL" : "EMAIL OR @USERNAME";
+    }
+    if (authEmail) {
+      authEmail.type = isReg ? "email" : "text";
+      authEmail.autocomplete = isReg ? "email" : "username";
+      authEmail.placeholder = isReg ? "you@domain.com" : "you@domain.com or @username";
     }
     if (authRegisterFields) authRegisterFields.hidden = !isReg;
     if (authConfirmWrap) authConfirmWrap.hidden = !isReg;
@@ -1126,51 +1159,138 @@ export function initLandingUi(
     navigate("signin", true);
   };
 
-  const completeSignIn = (handle: string): void => {
-    try {
-      localStorage.setItem(AUTH_STORAGE_KEY, handle);
-    } catch {
-      // ignore storage errors
+  const closeAllAuthDropdowns = (): void => {
+    for (const menu of Array.from(document.querySelectorAll<HTMLElement>(".auth-dropdown"))) {
+      menu.hidden = true;
     }
+    for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>(".auth-avatar-btn"))) {
+      btn.setAttribute("aria-expanded", "false");
+    }
+  };
+
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target?.closest?.(".auth-avatar-menu-wrap")) {
+      closeAllAuthDropdowns();
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllAuthDropdowns();
+  });
+
+  let accountCtrl: ReturnType<typeof createAccountController>;
+
+  const openAccountPage = (tab: AccountTab = "profile"): void => {
+    pendingAccountTab = tab;
+    navigate("account", true);
+  };
+
+  const completeSignIn = (): void => {
     renderAuthSlots();
     onAuthChange?.(true);
-    navigate(returnPage === "signin" ? "dashboard" : returnPage, true, activeSlug);
+    const dest: AppPage =
+      returnPage === "signin"
+        ? "account"
+        : returnPage;
+    navigate(dest, true, dest === "workspace" ? activeSlug : dest === "profile" ? activeProfileUsername : undefined);
   };
 
   const renderAuthSlots = (): void => {
-    const user = getSignedInUser();
+    const cached = getCachedAuthUser();
+    const fallbackHandle = getSignedInUser();
     for (const slot of authSlots) {
       slot.replaceChildren();
-      if (user) {
-        const pill = document.createElement("button");
-        pill.type = "button";
-        pill.className = "auth-user-pill";
-        pill.title = "Open Your Planets Dashboard";
-        const dot = document.createElement("span");
-        dot.className = "status-dot is-live";
-        dot.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.textContent = user;
-        pill.append(dot, label);
-        pill.addEventListener("click", () => navigate("dashboard", true));
+      if (cached || fallbackHandle) {
+        const displayUser = cached || {
+          username: fallbackHandle!,
+          displayName: fallbackHandle!,
+          avatarUrl: "",
+        };
 
-        const outBtn = document.createElement("button");
-        outBtn.type = "button";
-        outBtn.className = "auth-btn";
-        outBtn.textContent = "Sign out";
-        outBtn.addEventListener("click", () => {
-          try {
-            localStorage.removeItem(AUTH_STORAGE_KEY);
-          } catch {
-            // ignore storage errors
-          }
-          renderAuthSlots();
-          onAuthChange?.(false);
-          if (activePage === "dashboard") renderDashboard();
-          syncObstacles();
+        const wrap = document.createElement("div");
+        wrap.className = "auth-avatar-menu-wrap";
+
+        const avatarBtn = document.createElement("button");
+        avatarBtn.type = "button";
+        avatarBtn.className = "auth-avatar-btn";
+        avatarBtn.setAttribute("aria-haspopup", "menu");
+        avatarBtn.setAttribute("aria-expanded", "false");
+        avatarBtn.setAttribute("aria-label", `Account menu for @${displayUser.username}`);
+        avatarBtn.title = `${displayUser.displayName} (@${displayUser.username})`;
+        avatarBtn.append(buildAvatarNode(displayUser, "is-sm"));
+
+        const menu = document.createElement("div");
+        menu.className = "auth-dropdown";
+        menu.setAttribute("role", "menu");
+        menu.hidden = true;
+
+        const head = document.createElement("div");
+        head.className = "auth-dropdown-head";
+        head.append(buildAvatarNode(displayUser, "is-md"));
+        const headText = document.createElement("div");
+        headText.className = "auth-dropdown-identity";
+        const nameEl = document.createElement("strong");
+        nameEl.textContent = displayUser.displayName || displayUser.username;
+        const handleEl = document.createElement("span");
+        handleEl.textContent = `@${displayUser.username}`;
+        headText.append(nameEl, handleEl);
+        head.append(headText);
+
+        const mkItem = (label: string, onClick: () => void, danger = false): HTMLButtonElement => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = `auth-dropdown-item${danger ? " is-danger" : ""}`;
+          item.setAttribute("role", "menuitem");
+          item.textContent = label;
+          item.addEventListener("click", () => {
+            closeAllAuthDropdowns();
+            onClick();
+          });
+          return item;
+        };
+
+        const div1 = document.createElement("div");
+        div1.className = "auth-dropdown-divider";
+        const div2 = document.createElement("div");
+        div2.className = "auth-dropdown-divider";
+
+        menu.append(
+          head,
+          div1,
+          mkItem("Account & Settings", () => openAccountPage("profile")),
+          mkItem("Friends", () => openAccountPage("friends")),
+          mkItem("Teams", () => openAccountPage("teams")),
+          mkItem("Public Profile", () => navigate("profile", true, displayUser.username)),
+          mkItem("Your Planets", () => navigate("dashboard", true)),
+          div2,
+          mkItem(
+            "Sign out",
+            () => {
+              void logoutAccount().then(() => {
+                renderAuthSlots();
+                onAuthChange?.(false);
+                if (activePage === "dashboard") renderDashboard();
+                if (activePage === "account") accountCtrl.renderAccountPage("profile");
+                if (activePage === "profile" && activeProfileUsername) {
+                  accountCtrl.renderPublicProfilePage(activeProfileUsername);
+                }
+                syncObstacles();
+              });
+            },
+            true
+          )
+        );
+
+        avatarBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const willOpen = menu.hidden;
+          closeAllAuthDropdowns();
+          menu.hidden = !willOpen;
+          avatarBtn.setAttribute("aria-expanded", String(willOpen));
         });
 
-        slot.append(pill, outBtn);
+        wrap.append(avatarBtn, menu);
+        slot.append(wrap);
       } else {
         const inBtn = document.createElement("button");
         inBtn.type = "button";
@@ -1189,6 +1309,7 @@ export function initLandingUi(
   };
 
   const navigate = (nextPage: AppPage, pushHistory = true, slug?: string): void => {
+    closeAllAuthDropdowns();
     if (nextPage === "signin" && activePage !== "signin") {
       returnPage = activePage;
     }
@@ -1199,12 +1320,17 @@ export function initLandingUi(
     const resolvedPage: AppPage = nextPage === "learn" ? "home" : nextPage;
     activePage = resolvedPage;
     activeSlug = resolvedPage === "workspace" ? slug || activeSlug || randomPlanetSlug() : undefined;
+    if (resolvedPage === "profile") {
+      activeProfileUsername = (slug || activeProfileUsername || getSignedInUser() || "").replace(/^@+/, "").toLowerCase();
+    }
     html.dataset.page = resolvedPage;
 
     if (pageHome) pageHome.hidden = resolvedPage !== "home";
     if (pageExplore) pageExplore.hidden = resolvedPage !== "explore";
     if (pageSignin) pageSignin.hidden = resolvedPage !== "signin";
     if (pageDashboard) pageDashboard.hidden = resolvedPage !== "dashboard";
+    if (pageAccount) pageAccount.hidden = resolvedPage !== "account";
+    if (pageUserProfile) pageUserProfile.hidden = resolvedPage !== "profile";
     if (pageWorkspace) pageWorkspace.hidden = resolvedPage !== "workspace";
 
     if (pushHistory) {
@@ -1213,9 +1339,15 @@ export function initLandingUi(
           ? "/"
           : resolvedPage === "workspace"
             ? `/p/${activeSlug}`
-            : `/${resolvedPage}`;
+            : resolvedPage === "profile"
+              ? `/u/${encodeURIComponent(activeProfileUsername || "orbit")}`
+              : `/${resolvedPage}`;
       if (window.location.pathname !== targetPath) {
-        window.history.pushState({ page: resolvedPage, slug: activeSlug }, "", targetPath);
+        window.history.pushState(
+          { page: resolvedPage, slug: activeSlug, username: activeProfileUsername },
+          "",
+          targetPath
+        );
       }
     }
 
@@ -1248,11 +1380,28 @@ export function initLandingUi(
         });
       }
       if (resolvedPage === "dashboard") renderDashboard();
+      if (resolvedPage === "account") accountCtrl.renderAccountPage(pendingAccountTab);
+      if (resolvedPage === "profile" && activeProfileUsername) {
+        accountCtrl.renderPublicProfilePage(activeProfileUsername);
+      }
       if (resolvedPage === "workspace" && activeSlug) {
         void mountWorkspaceForSlug(activeSlug);
       }
     }
   };
+
+  accountCtrl = createAccountController({
+    onNavigateProfile: (username) => navigate("profile", true, username),
+    onOpenAccount: (tab = "profile") => openAccountPage(tab),
+    onOpenPlanet: (slug) => navigate("workspace", true, slug),
+    onOpenSignIn: () => openAuthPage("signin"),
+    onSpawnTeamPlanet: ({ title, description }) =>
+      spawnInstantPlanet({ title, description, visibility: "private" }),
+    onUserUpdated: () => {
+      renderAuthSlots();
+      onAuthChange?.(isUserSignedIn());
+    },
+  });
 
   const spawnInstantPlanet = (opts?: {
     title?: string;
@@ -1497,7 +1646,11 @@ export function initLandingUi(
     if (resolved.page === "signin") {
       setAuthMode(resolveAuthModeFromLocation());
     }
-    navigate(resolved.page, false, resolved.slug);
+    navigate(
+      resolved.page,
+      false,
+      resolved.page === "profile" ? resolved.username : resolved.slug
+    );
   });
 
   const previewChatToggle = document.getElementById("preview-chat-toggle") as HTMLButtonElement | null;
@@ -2022,62 +2175,119 @@ export function initLandingUi(
 
   for (const ssoBtn of ssoButtons) {
     ssoBtn.addEventListener("click", () => {
-      const provider = ssoBtn.dataset.sso;
+      const raw = ssoBtn.dataset.sso;
+      const provider = raw === "google" || raw === "github" ? raw : "x";
       const providerName =
         provider === "google" ? "Google" : provider === "github" ? "GitHub" : "Twitter";
 
       for (const b of ssoButtons) b.disabled = true;
-      setAuthFeedback(`Connecting with ${providerName}...`);
-
-      window.setTimeout(() => {
-        for (const b of ssoButtons) b.disabled = false;
-        setAuthFeedback("");
-        completeSignIn(`${providerName} · Orbit`);
-      }, 420);
+      setAuthFeedback(`Redirecting to ${providerName}...`);
+      const nextTarget =
+        returnPage === "workspace" && activeSlug
+          ? `/p/${activeSlug}`
+          : returnPage === "dashboard" || returnPage === "explore" || returnPage === "account"
+            ? `/${returnPage}`
+            : "/account";
+      startOAuthFlow(provider, nextTarget);
     });
   }
 
-  authForm?.addEventListener("submit", (e) => {
+  authForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = authEmail?.value.trim() || "";
+    const identifier = authEmail?.value.trim() || "";
     const password = authPassword?.value || "";
     const confirm = authConfirm?.value || "";
-    const callsign = authCallsign?.value.trim() || "";
+    const username = (authUsername?.value.trim() || "").replace(/^@+/, "").toLowerCase();
+    const displayName = authDisplayName?.value.trim() || "";
 
-    if (!email || !email.includes("@")) {
-      setAuthFeedback("Please enter a valid email address.", true);
+    if (!identifier) {
+      setAuthFeedback(
+        authMode === "register"
+          ? "Please enter a valid email address."
+          : "Please enter your email or @username.",
+        true
+      );
       authEmail?.focus();
       return;
     }
-    if (password.length < 6) {
-      setAuthFeedback("Password must be at least 6 characters.", true);
+    if (password.length < 8) {
+      setAuthFeedback("Password must be at least 8 characters.", true);
       authPassword?.focus();
       return;
     }
 
     if (authMode === "register") {
+      if (!identifier.includes("@")) {
+        setAuthFeedback("Please enter a valid email address.", true);
+        authEmail?.focus();
+        return;
+      }
+      if (username && !/^[a-z][a-z0-9_]{2,23}$/.test(username)) {
+        setAuthFeedback(
+          "Username must be 3-24 characters starting with a letter (a-z, 0-9, _).",
+          true
+        );
+        authUsername?.focus();
+        return;
+      }
       if (password !== confirm) {
         setAuthFeedback("Passwords do not match.", true);
         authConfirm?.focus();
         return;
       }
-      const handle = callsign || email.split("@")[0] || email;
-      saveRegisteredUser(email, handle);
+    }
+
+    if (authSubmitBtn) authSubmitBtn.disabled = true;
+    setAuthFeedback(authMode === "register" ? "Creating account..." : "Signing in...");
+    try {
+      if (authMode === "register") {
+        await registerAccount({
+          username,
+          email: identifier,
+          password,
+          displayName: displayName || username || identifier.split("@")[0],
+        });
+      } else {
+        await loginAccount({ identifier, password });
+      }
       if (authPassword) authPassword.value = "";
       if (authConfirm) authConfirm.value = "";
       setAuthFeedback("");
-      completeSignIn(handle);
-      return;
+      completeSignIn();
+    } catch (err) {
+      setAuthFeedback(err instanceof Error ? err.message : "Authentication failed.", true);
+    } finally {
+      if (authSubmitBtn) authSubmitBtn.disabled = false;
     }
-
-    const users = loadRegisteredUsers();
-    const handle = users[email.toLowerCase()] || email.split("@")[0] || email;
-    if (authPassword) authPassword.value = "";
-    setAuthFeedback("");
-    completeSignIn(handle);
   });
 
   setAuthMode(authMode);
+
+  const initParams = new URLSearchParams(window.location.search);
+  const authErr = initParams.get("auth_error");
+  if (authErr) {
+    setAuthFeedback(authErr, true);
+    initParams.delete("auth_error");
+    const cleanSearch = initParams.toString();
+    const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}`;
+    window.history.replaceState(window.history.state, "", cleanUrl);
+  }
+
+  subscribeAuthUser(() => {
+    renderAuthSlots();
+    onAuthChange?.(isUserSignedIn());
+    if (activePage === "dashboard") renderDashboard();
+  });
+
+  void hydrateAuthSession().then(() => {
+    renderAuthSlots();
+    onAuthChange?.(isUserSignedIn());
+    if (activePage === "dashboard") renderDashboard();
+    if (activePage === "account") accountCtrl.renderAccountPage(pendingAccountTab);
+    if (activePage === "profile" && activeProfileUsername) {
+      accountCtrl.renderPublicProfilePage(activeProfileUsername);
+    }
+  });
 
   window.addEventListener("resize", () => {
     requestAnimationFrame(() => {

@@ -3616,6 +3616,65 @@
   color: #f5f5f7;
 }
 
+.ws-inline-auth-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-inline-sso-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ws-inline-sso-btn {
+  appearance: none;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #141417;
+  border: 1px solid #242429;
+  color: #f5f5f7;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.ws-inline-sso-btn:hover {
+  background: #1c1c22;
+  border-color: rgba(59, 130, 246, 0.5);
+}
+
+.ws-inline-auth-err {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #e57373;
+}
+
+.ws-inline-auth-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #a1a1aa;
+}
+
+.ws-inline-auth-link {
+  color: #60a5fa;
+  text-decoration: underline;
+}
+
+html[data-theme="light"] .ws-inline-sso-btn {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .ws-inline-sso-btn:hover {
+  background: #f1f5f9;
+  border-color: #2563eb;
+}
+
 .ws-inline-auth-row,
 .ws-modal-actions-row {
   display: flex;

@@ -554,6 +554,7 @@ async function syncPlanetToBackend(record: PlanetRecord): Promise<void> {
   try {
     await fetch("/api/planets", {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         "X-Orbit-Host-Secret": record.hostSecret,

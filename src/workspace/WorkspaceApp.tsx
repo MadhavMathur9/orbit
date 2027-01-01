@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { getCachedAuthUser, subscribeAuthUser } from "../auth-client.ts";
 import {
   claimPlanetOwnership,
   clearAllLocalOrbitData,
@@ -147,6 +148,18 @@ export function WorkspaceApp({
   onSwitchPlanet,
   onAuthUpdated,
 }: WorkspaceAppProps) {
+  const [liveSignedInUser, setLiveSignedInUser] = useState<string | null>(
+    () => getCachedAuthUser()?.username || signedInUser
+  );
+  useEffect(() => {
+    setLiveSignedInUser(getCachedAuthUser()?.username || signedInUser);
+  }, [signedInUser]);
+  useEffect(() => {
+    return subscribeAuthUser((u) => {
+      setLiveSignedInUser(u?.username || null);
+    });
+  }, []);
+
   const [planet, setPlanet] = useState<PlanetRecord>(initialPlanet);
   const [callsign, setCallsign] = useState<string>(() => getLocalIdentity().callsign);
   const [layout, setLayout] = useState<SavedLayoutPrefs>(() => loadLayoutPrefs());
@@ -699,7 +712,7 @@ export function WorkspaceApp({
     const forked = createPlanet({
       title: `${planet.title} (Fork)`,
       category: planet.category,
-      ownerHandle: signedInUser,
+      ownerHandle: liveSignedInUser,
       starter: planet.starter,
     });
     onSwitchPlanet(forked.slug);
@@ -806,7 +819,7 @@ export function WorkspaceApp({
     const updated = upsertPlanet({
       ...planet,
       visibility: "public",
-      ownerHandle: signedInUser || planet.ownerHandle,
+      ownerHandle: liveSignedInUser || planet.ownerHandle,
       published: planet.published || {
         mode: "live",
         includeDoc: true,
@@ -1908,7 +1921,7 @@ export function WorkspaceApp({
         modal={modal}
         planet={planet}
         connectionMode={connMode}
-        signedInUser={signedInUser}
+        signedInUser={liveSignedInUser}
         onClose={() => setModal(null)}
         onUpdatePlanet={(next) => setPlanet(upsertPlanet(next))}
         onRegenerateInvite={() => {
@@ -1925,7 +1938,10 @@ export function WorkspaceApp({
           setModal(null);
           setBannerNote("Planet saved to your Dashboard.");
         }}
-        onSignInHandle={onAuthUpdated}
+        onSignInHandle={(handle) => {
+          setLiveSignedInUser(handle);
+          onAuthUpdated(handle);
+        }}
         onPublishPlanet={(opts: {
           title: string;
           summary: string;
@@ -1946,7 +1962,7 @@ export function WorkspaceApp({
             category: opts.category,
             visibility: "public",
             lifecycle: "persistent",
-            ownerHandle: signedInUser || planet.ownerHandle,
+            ownerHandle: liveSignedInUser || planet.ownerHandle,
             published: {
               mode: opts.mode,
               includeDoc: opts.includeDoc,
