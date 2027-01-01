@@ -1185,11 +1185,11 @@ export function initLandingUi(
     navigate("account", true);
   };
 
-  const completeSignIn = (): void => {
+  const completeSignIn = (preferAccount = false): void => {
     renderAuthSlots();
     onAuthChange?.(true);
     const dest: AppPage =
-      returnPage === "signin"
+      preferAccount || returnPage === "signin" || returnPage === "home"
         ? "account"
         : returnPage;
     navigate(dest, true, dest === "workspace" ? activeSlug : dest === "profile" ? activeProfileUsername : undefined);
@@ -2253,7 +2253,7 @@ export function initLandingUi(
       if (authPassword) authPassword.value = "";
       if (authConfirm) authConfirm.value = "";
       setAuthFeedback("");
-      completeSignIn();
+      completeSignIn(authMode === "register");
     } catch (err) {
       setAuthFeedback(err instanceof Error ? err.message : "Authentication failed.", true);
     } finally {

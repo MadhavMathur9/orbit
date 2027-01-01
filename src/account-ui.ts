@@ -581,7 +581,9 @@ export function createAccountController(deps: AccountControllerDeps): AccountCon
     title.textContent = team.name;
     const desc = document.createElement("p");
     desc.className = "acc-team-desc";
-    desc.textContent = team.description || `${team.members.length} members in team`;
+    desc.textContent =
+      team.description ||
+      `${team.members.length} ${team.members.length === 1 ? "member" : "members"} in team`;
     info.append(title, desc);
 
     const headRight = document.createElement("div");
