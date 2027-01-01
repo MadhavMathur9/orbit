@@ -57,20 +57,42 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Snapshots a live DOM element into a static visual clone:
+ * Snapshots a live DOM element into a lightweight static visual clone:
+ * - Prunes off-screen scrolled children below the fold (and collapses off-screen above-fold items into spacers)
+ * - Strips decorative loading overlays (.ws-dot-field-grid) & media tags so clones stay ultra-lightweight
  * - Preserves <input>, <textarea>, <select> live values and checked states
  * - Preserves scrollTop of scrolled descendants via a temporary attribute
- * - Strips id attributes and tabIndex so slices remain purely visual
- * - Strips box-shadow on the root clone (shadow is drawn by Framer's blurred silhouette)
+ * - Strips id attributes, tabIndex, and root box-shadow (shadow is drawn by Framer's blurred silhouette)
  */
 function buildVisualTemplate(source: HTMLElement, width: number, height: number): HTMLElement {
   const scrolledOrig: HTMLElement[] = [];
+  const offscreenBelowOrig: HTMLElement[] = [];
+  const offscreenAboveOrig: HTMLElement[] = [];
+
   const allOrig = source.querySelectorAll<HTMLElement>("*");
   for (let i = 0; i < allOrig.length; i++) {
     const el = allOrig[i];
     if (el.scrollTop > 0) {
       el.setAttribute("data-genie-st", String(el.scrollTop));
       scrolledOrig.push(el);
+    }
+    if (el.scrollHeight > el.clientHeight + 24 && el.children.length > 4) {
+      const cRect = el.getBoundingClientRect();
+      if (cRect.height > 20) {
+        const kids = el.children;
+        for (let k = 0; k < kids.length; k++) {
+          const child = kids[k] as HTMLElement;
+          if (!child.getBoundingClientRect) continue;
+          const kRect = child.getBoundingClientRect();
+          if (kRect.top > cRect.bottom + 48) {
+            child.setAttribute("data-genie-drop", "below");
+            offscreenBelowOrig.push(child);
+          } else if (kRect.bottom < cRect.top - 48) {
+            child.setAttribute("data-genie-drop", String(Math.round(kRect.height)));
+            offscreenAboveOrig.push(child);
+          }
+        }
+      }
     }
   }
   if (source.scrollTop > 0) {
@@ -83,8 +105,14 @@ function buildVisualTemplate(source: HTMLElement, width: number, height: number)
   for (let i = 0; i < scrolledOrig.length; i++) {
     scrolledOrig[i].removeAttribute("data-genie-st");
   }
+  for (let i = 0; i < offscreenBelowOrig.length; i++) {
+    offscreenBelowOrig[i].removeAttribute("data-genie-drop");
+  }
+  for (let i = 0; i < offscreenAboveOrig.length; i++) {
+    offscreenAboveOrig[i].removeAttribute("data-genie-drop");
+  }
 
-  // Sync live form values onto cloned inputs/textareas/selects
+  // Sync live form values onto cloned inputs/textareas/selects BEFORE pruning
   const origFields = source.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
     "input, textarea, select"
   );
@@ -107,6 +135,39 @@ function buildVisualTemplate(source: HTMLElement, width: number, height: number)
     } else if (o instanceof HTMLSelectElement && c instanceof HTMLSelectElement) {
       c.selectedIndex = o.selectedIndex;
     }
+  }
+
+  // Prune off-screen list items from clone (drop below-fold; replace above-fold with lightweight height spacers)
+  const dropNodes = clone.querySelectorAll<HTMLElement>("[data-genie-drop]");
+  for (let i = 0; i < dropNodes.length; i++) {
+    const el = dropNodes[i];
+    const mode = el.getAttribute("data-genie-drop");
+    if (mode === "below") {
+      el.remove();
+    } else {
+      const h = Number(mode) || 0;
+      if (h > 0) {
+        const spacer = document.createElement("div");
+        spacer.style.height = `${h}px`;
+        spacer.style.flexShrink = "0";
+        el.replaceWith(spacer);
+      } else {
+        el.remove();
+      }
+    }
+  }
+
+  // Strip heavy decorative dot-field loading overlays & live media elements from slices
+  const heavyNodes = clone.querySelectorAll(".ws-dot-field-grid, audio, video, iframe");
+  for (let i = 0; i < heavyNodes.length; i++) {
+    heavyNodes[i].remove();
+  }
+
+  // Ensure loaded cover art images stay immediately visible in clones without re-fading
+  const imgs = clone.querySelectorAll<HTMLImageElement>("img");
+  for (let i = 0; i < imgs.length; i++) {
+    imgs[i].style.opacity = "1";
+    imgs[i].decoding = "sync";
   }
 
   clone.removeAttribute("id");
@@ -286,11 +347,14 @@ export function GenieWindow({
       bottom: anchorRect.bottom - wy,
     };
 
-    // Build visual clone snapshot from live DOM ONCE, then populate vertical slices
+    // Build lightweight visual clone snapshot from live DOM ONCE, then populate vertical slices
     const panelChild = (host.firstElementChild as HTMLElement | null) || host;
     const template = buildVisualTemplate(panelChild, w, h);
 
-    const sliceCount = Math.max(12, Math.min(40, slices));
+    // Adaptive slice count: 20 slices for dense media panels (like Music), 28 for lightweight flyouts
+    const templateNodes = template.querySelectorAll("*").length;
+    const adaptiveCap = templateNodes > 110 ? 20 : 28;
+    const sliceCount = Math.max(12, Math.min(adaptiveCap, slices));
     const step = w / sliceCount;
     const sliceEls: HTMLDivElement[] = new Array(sliceCount);
     const frag = document.createDocumentFragment();
@@ -379,9 +443,13 @@ export function GenieWindow({
     };
 
     draw(startT);
-    const startTime = performance.now();
+    // Start the animation clock on the first rAF tick so initial layout/paint never eats into runMs
+    let startTime: number | null = null;
 
     const frame = (now: number): void => {
+      if (startTime === null) {
+        startTime = now;
+      }
       const lin = Math.min((now - startTime) / runMs, 1);
       const t = startT + (targetT - startT) * lin;
       draw(t);

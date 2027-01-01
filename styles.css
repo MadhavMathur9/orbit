@@ -4526,6 +4526,10 @@ html[data-theme="light"] .dash-flag.is-cobalt {
   outline: none;
 }
 
+.dash-cat-input:focus-visible {
+  outline: none;
+}
+
 .dash-cat-input::placeholder {
   color: #63636e;
 }

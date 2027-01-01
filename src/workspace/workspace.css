@@ -1317,6 +1317,13 @@ html[data-theme="light"] .ws-genie-shade {
   pointer-events: none;
 }
 
+.ws-genie-warp *,
+.ws-genie-warp *::before,
+.ws-genie-warp *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 .ws-rail-flyout.ws-privacy-popover {
   width: 288px;
   padding: 12px;
@@ -7581,6 +7588,10 @@ html[data-theme="light"] .ws-about-cat-pill.is-active {
   color: #f5f5f7;
   font-size: 13px;
   font-family: inherit;
+  outline: none;
+}
+
+.ws-cat-combo-input:focus-visible {
   outline: none;
 }
 
