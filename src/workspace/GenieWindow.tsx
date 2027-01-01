@@ -146,13 +146,14 @@ export function GenieWindow({
 
     if (w <= 2 || h <= 2 || prefersReducedMotion()) {
       cancelAnimationFrame(rafRef.current);
-      stage.style.clipPath = "";
-      host.style.transform = "";
-      host.style.opacity = "1";
       host.classList.remove("is-warping");
       if (open) {
         const pos = computeAnchoredPosition(anchorRect, Math.max(w, 220), Math.max(h, 80), align);
         posRef.current = pos;
+        stage.style.clipPath = "";
+        host.style.transform = "";
+        host.style.opacity = "1";
+        host.style.visibility = "visible";
         host.style.left = `${pos.left}px`;
         host.style.top = `${pos.top}px`;
         host.style.pointerEvents = "auto";
@@ -160,6 +161,9 @@ export function GenieWindow({
         prevOpenRef.current = true;
         setSettled(true);
       } else {
+        host.style.opacity = "0";
+        host.style.visibility = "hidden";
+        host.style.pointerEvents = "none";
         tRef.current = 1;
         prevOpenRef.current = false;
         setSettled(false);
@@ -194,6 +198,7 @@ export function GenieWindow({
     };
 
     host.classList.add("is-warping");
+    host.style.visibility = "visible";
     host.style.pointerEvents = "none";
     setSettled(false);
 
@@ -265,16 +270,22 @@ export function GenieWindow({
         return;
       }
 
-      stage.style.clipPath = "";
-      host.style.transform = "";
-      host.style.opacity = "1";
-      host.classList.remove("is-warping");
-
       if (closing) {
+        // Stay hidden immediately until React unmounts — never reset transform/opacity/clipPath
+        // back to full open state before unmount (prevents 1-frame close flicker).
+        host.style.opacity = "0";
+        host.style.visibility = "hidden";
+        host.style.pointerEvents = "none";
+        host.classList.remove("is-warping");
         tRef.current = 1;
         setSettled(false);
         setMounted(false);
       } else {
+        stage.style.clipPath = "";
+        host.style.transform = "";
+        host.style.opacity = "1";
+        host.style.visibility = "visible";
+        host.classList.remove("is-warping");
         tRef.current = 0;
         host.style.pointerEvents = "auto";
         setSettled(true);
