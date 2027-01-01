@@ -5,15 +5,18 @@ import {
   clearAllLocalOrbitData,
   createPlanet,
   deletePlanet,
+  deletePlanetIndexedDb,
   ensurePlanetForSlug,
   getLocalIdentity,
   listPublicPlanets,
   listUserPlanets,
+  purgeExpiredEphemeralPlanets,
   randomPlanetSlug,
   refreshPublicPlanetsFromServer,
   reportPlanet,
   updateLocalCallsign,
   upsertPlanet,
+  wasPlanetLocallyExpired,
   type PlanetRecord,
   type PlanetStarterData,
   type PlanetVisibility,
@@ -232,6 +235,24 @@ export function initLandingUi(
   const dashFilterTabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-dash-filter]"));
   const dashCreatePrivateBtn = document.getElementById("dash-create-private-btn");
   const dashCreatePublicBtn = document.getElementById("dash-create-public-btn");
+  const dashNewTitle = document.getElementById("dash-new-title") as HTMLInputElement | null;
+  const dashNewAbout = document.getElementById("dash-new-about") as HTMLInputElement | null;
+  const dashNewCatBtns = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-dash-new-cat]")
+  );
+  let dashSelectedCategory: PlanetRecord["category"] = "engineering";
+  for (const btn of dashNewCatBtns) {
+    btn.addEventListener("click", () => {
+      const cat = btn.dataset.dashNewCat as PlanetRecord["category"] | undefined;
+      if (!cat) return;
+      dashSelectedCategory = cat;
+      for (const other of dashNewCatBtns) {
+        const active = other === btn;
+        other.classList.toggle("is-active", active);
+        other.setAttribute("aria-pressed", String(active));
+      }
+    });
+  }
   const dashPrivateBadge = document.getElementById("dash-private-badge");
   const dashSearch = document.getElementById("dash-search") as HTMLInputElement | null;
   const dashSearchWrap = dashSearch?.closest<HTMLElement>(".dash-search-wrap") || null;
@@ -408,6 +429,55 @@ export function initLandingUi(
     if (!workspaceRoot) return;
     unmountActiveWorkspace();
     const myToken = workspaceMountToken;
+
+    purgeExpiredEphemeralPlanets();
+    if (wasPlanetLocallyExpired(slug)) {
+      let aliveOnServer = false;
+      try {
+        const res = await fetch(`/api/planets/${encodeURIComponent(slug)}/alive`);
+        if (res.ok) {
+          const data = (await res.json()) as { alive?: boolean };
+          aliveOnServer = Boolean(data.alive);
+        }
+      } catch {
+        aliveOnServer = false;
+      }
+      if (myToken !== workspaceMountToken || activePage !== "workspace") return;
+      if (!aliveOnServer) {
+        deletePlanetIndexedDb(slug);
+        workspaceRoot.innerHTML = "";
+        const wrap = document.createElement("div");
+        wrap.className = "ws-expired-screen";
+        const card = document.createElement("div");
+        card.className = "ws-expired-card";
+        const badge = document.createElement("div");
+        badge.className = "ws-expired-badge";
+        badge.textContent = `EPHEMERAL PLANET · ${slug.toUpperCase()}`;
+        const h2 = document.createElement("h2");
+        h2.textContent = "This ephemeral Planet has expired";
+        const p = document.createElement("p");
+        p.textContent =
+          "Empty ephemeral rooms are automatically purged after 15 minutes of inactivity and cleared from local cache.";
+        const actions = document.createElement("div");
+        actions.className = "ws-expired-actions";
+        const freshBtn = document.createElement("button");
+        freshBtn.type = "button";
+        freshBtn.className = "btn btn-primary btn-sm";
+        freshBtn.textContent = "Create a new Planet";
+        freshBtn.addEventListener("click", () => navigate("dashboard", true));
+        const homeBtn = document.createElement("button");
+        homeBtn.type = "button";
+        homeBtn.className = "btn btn-secondary btn-sm";
+        homeBtn.textContent = "Back to ORBIT";
+        homeBtn.addEventListener("click", () => navigate("home", true));
+        actions.append(freshBtn, homeBtn);
+        card.append(badge, h2, p, actions);
+        wrap.append(card);
+        workspaceRoot.append(wrap);
+        return;
+      }
+    }
+
     const planet = ensurePlanetForSlug(slug, getSignedInUser());
 
     // Dynamically import the React + Yjs + Tiptap + Excalidraw workspace bundle ONLY here
@@ -971,12 +1041,14 @@ export function initLandingUi(
 
   const spawnInstantPlanet = (opts?: {
     title?: string;
+    description?: string;
     visibility?: PlanetVisibility;
     category?: PlanetRecord["category"];
     starter?: PlanetStarterData;
   }): void => {
     const created = createPlanet({
       title: opts?.title,
+      description: opts?.description,
       visibility: opts?.visibility || "unlisted",
       category: opts?.category,
       ownerHandle: getSignedInUser(),
@@ -985,12 +1057,21 @@ export function initLandingUi(
     navigate("workspace", true, created.slug);
   };
 
+  const readDashCreateDraft = () => {
+    const title = dashNewTitle?.value.trim() || undefined;
+    const description = dashNewAbout?.value.trim() || undefined;
+    const category = dashSelectedCategory;
+    if (dashNewTitle) dashNewTitle.value = "";
+    if (dashNewAbout) dashNewAbout.value = "";
+    return { title, description, category };
+  };
+
   dashCreatePrivateBtn?.addEventListener("click", () => {
-    spawnInstantPlanet({ visibility: "private" });
+    spawnInstantPlanet({ ...readDashCreateDraft(), visibility: "private" });
   });
 
   dashCreatePublicBtn?.addEventListener("click", () => {
-    spawnInstantPlanet({ visibility: "public" });
+    spawnInstantPlanet({ ...readDashCreateDraft(), visibility: "public" });
   });
 
   dashCallsignBtn?.addEventListener("click", () => {

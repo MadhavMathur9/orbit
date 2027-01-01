@@ -7202,3 +7202,206 @@ html[data-theme="light"] .ws-music-error-note {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Nebula Single Identity, Thinking Orbs, @ Mentions & Category/About ── */
+.ws-chat-nebula-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #60a5fa;
+  letter-spacing: -0.01em;
+}
+.ws-chat-nebula-id svg {
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+.ws-chat-nebula-id.is-working svg {
+  animation: ws-nebula-pulse 1.8s ease-in-out infinite;
+}
+@keyframes ws-nebula-pulse {
+  0%, 100% { opacity: 0.78; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.ws-nebula-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #3b82f6;
+  flex-shrink: 0;
+  line-height: 0;
+}
+.ws-nebula-orb.is-settled {
+  color: #60a5fa;
+  opacity: 0.85;
+}
+
+.ws-chat-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e4e4e7;
+}
+.ws-chat-mention.is-nebula {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+.ws-mention-menu {
+  margin: 0 10px 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #121216;
+  border: 1px solid #26262e;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.ws-mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #f4f4f5;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.ws-mention-item:hover,
+.ws-mention-item.is-selected {
+  background: rgba(59, 130, 246, 0.16);
+}
+.ws-mention-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: #60a5fa;
+  flex-shrink: 0;
+}
+.ws-mention-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #71717a;
+}
+.ws-mention-dot.is-voice {
+  background: #3b82f6;
+}
+.ws-mention-label {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ws-mention-meta {
+  margin-left: auto;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  color: #8b8b96;
+  white-space: nowrap;
+}
+
+.ws-vis-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 2px 4px 4px;
+}
+.ws-vis-cat-pill {
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid #24242b;
+  background: rgba(255, 255, 255, 0.03);
+  color: #a1a1aa;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.ws-vis-cat-pill:hover:not(:disabled) {
+  border-color: #3f3f4a;
+  color: #f4f4f5;
+}
+.ws-vis-cat-pill.is-active {
+  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+}
+.ws-vis-about-input {
+  width: calc(100% - 8px);
+  margin: 2px 4px 4px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #24242b;
+  background: #09090d;
+  color: #f4f4f5;
+  font-size: 12px;
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  min-height: 60px;
+}
+.ws-vis-about-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+/* Light Mode Calibration */
+html[data-theme="light"] .ws-chat-nebula-id {
+  color: #1d4ed8;
+}
+html[data-theme="light"] .ws-chat-nebula-id svg,
+html[data-theme="light"] .ws-nebula-orb {
+  color: #2563eb;
+}
+html[data-theme="light"] .ws-chat-mention {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+html[data-theme="light"] .ws-chat-mention.is-nebula {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+html[data-theme="light"] .ws-mention-menu {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+}
+html[data-theme="light"] .ws-mention-item {
+  color: #0f172a;
+}
+html[data-theme="light"] .ws-mention-item:hover,
+html[data-theme="light"] .ws-mention-item.is-selected {
+  background: rgba(37, 99, 235, 0.1);
+}
+html[data-theme="light"] .ws-mention-meta {
+  color: #64748b;
+}
+html[data-theme="light"] .ws-vis-cat-pill {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+}
+html[data-theme="light"] .ws-vis-cat-pill.is-active {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+html[data-theme="light"] .ws-vis-about-input {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}

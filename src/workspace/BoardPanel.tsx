@@ -50,6 +50,7 @@ import {
   type PublicFontSpec,
 } from "./google-fonts.ts";
 import { OdometerNumber, ReasoningScroll } from "./motion-primitives.tsx";
+import { NebulaOrbIndicator } from "./NebulaOrbIndicator.tsx";
 
 attachExcalidrawFontMap(FONT_FAMILY as unknown as Record<string, number>);
 
@@ -1183,7 +1184,7 @@ export function BoardPanel({
             {aiBusy && (
               <div className="ws-board-ai-status">
                 <div className="ws-board-ai-status-head">
-                  <span className="ws-board-ai-spinner" aria-hidden="true" />
+                  <NebulaOrbIndicator active={aiBusy} mode="working" size={18} label="Nebula designing board" />
                   <span>Nebula is designing your board layout...</span>
                 </div>
                 {aiThought && (

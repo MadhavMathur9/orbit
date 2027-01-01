@@ -5,6 +5,7 @@ import {
   createPlanet,
   getLocalIdentity,
   isPlanetHost,
+  touchPlanetActivity,
   updateLocalCallsign,
   upsertPlanet,
   type PlanetCategory,
@@ -625,6 +626,51 @@ export function WorkspaceApp({
     window.addEventListener("pointerup", onUp);
   };
 
+  const [aboutDraft, setAboutDraft] = useState(initialPlanet.description || "");
+  useEffect(() => {
+    setAboutDraft(planet.description || "");
+  }, [planet.slug, planet.description]);
+
+  // Keep ephemeral local activity timestamp fresh while this workspace tab is open
+  useEffect(() => {
+    touchPlanetActivity(planet.slug);
+    const id = window.setInterval(() => touchPlanetActivity(planet.slug), 30_000);
+    const onLeave = () => touchPlanetActivity(planet.slug);
+    window.addEventListener("beforeunload", onLeave);
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("beforeunload", onLeave);
+      window.removeEventListener("pagehide", onLeave);
+      touchPlanetActivity(planet.slug);
+    };
+  }, [planet.slug]);
+
+  const updatePlanetCategory = (nextCat: PlanetCategory): void => {
+    if (!isCaptain) return;
+    if (syncClient) {
+      syncClient.ydoc.getMap("meta").set("planetCategory", nextCat);
+    }
+    const next = upsertPlanet({ ...planet, category: nextCat });
+    setPlanet(next);
+  };
+
+  const commitPlanetAbout = (): void => {
+    if (!isCaptain) return;
+    const clean = aboutDraft.trim().slice(0, 320);
+    if (syncClient) {
+      syncClient.ydoc.getMap("meta").set("planetDescription", clean);
+    }
+    const next = upsertPlanet({
+      ...planet,
+      description: clean || "Collaborative Orbit Planet with shared docs, whiteboard, chat, voice, and music.",
+      published: planet.published
+        ? { ...planet.published, summary: clean || planet.published.summary }
+        : undefined,
+    });
+    setPlanet(next);
+  };
+
   const livePlanetTitle = titleDraft.trim() || planet.title;
 
   const commitTitle = (): void => {
@@ -1233,6 +1279,43 @@ export function WorkspaceApp({
                       Listed live on Explore · Anyone can discover &amp; collaborate
                     </span>
                   </button>
+
+                  <div className="ws-menu-divider" />
+                  <div className="ws-pop-section-lbl">CATEGORY</div>
+                  <div className="ws-vis-cat-grid" role="group" aria-label="Planet category">
+                    {(
+                      [
+                        ["engineering", "Engineering"],
+                        ["design", "Design & Art"],
+                        ["study", "Study"],
+                        ["music", "Music"],
+                      ] as Array<[PlanetCategory, string]>
+                    ).map(([catId, label]) => (
+                      <button
+                        key={catId}
+                        type="button"
+                        disabled={!isCaptain}
+                        className={`ws-vis-cat-pill ${planet.category === catId ? "is-active" : ""}`}
+                        onClick={() => updatePlanetCategory(catId)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="ws-pop-section-lbl" style={{ marginTop: "8px" }}>
+                    ABOUT THIS PLANET
+                  </div>
+                  <textarea
+                    className="ws-vis-about-input"
+                    rows={3}
+                    maxLength={320}
+                    disabled={!isCaptain}
+                    placeholder="Describe what this Planet is about..."
+                    value={aboutDraft}
+                    onChange={(e) => setAboutDraft(e.target.value)}
+                    onBlur={commitPlanetAbout}
+                  />
 
                   <div className="ws-menu-divider" />
                   <button

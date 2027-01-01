@@ -1274,6 +1274,40 @@
             <h2 class="dash-section-title" id="dash-launch-heading">Create or launch a Planet</h2>
           </div>
 
+          <div class="dash-new-details" aria-label="Optional Planet details">
+            <div class="dash-new-row">
+              <div class="dash-new-field">
+                <label class="dash-new-lbl" for="dash-new-title">Planet Name</label>
+                <input
+                  id="dash-new-title"
+                  class="dash-new-input"
+                  type="text"
+                  maxlength="64"
+                  placeholder="Optional — e.g. Q3 Architecture Sprint"
+                />
+              </div>
+              <div class="dash-new-field">
+                <span class="dash-new-lbl">Category</span>
+                <div class="dash-cat-pills" role="group" aria-label="Planet category">
+                  <button type="button" class="dash-cat-pill is-active" data-dash-new-cat="engineering" aria-pressed="true">Engineering</button>
+                  <button type="button" class="dash-cat-pill" data-dash-new-cat="design" aria-pressed="false">Design &amp; Art</button>
+                  <button type="button" class="dash-cat-pill" data-dash-new-cat="study" aria-pressed="false">Study</button>
+                  <button type="button" class="dash-cat-pill" data-dash-new-cat="music" aria-pressed="false">Music</button>
+                </div>
+              </div>
+            </div>
+            <div class="dash-new-field">
+              <label class="dash-new-lbl" for="dash-new-about">About</label>
+              <input
+                id="dash-new-about"
+                class="dash-new-input"
+                type="text"
+                maxlength="280"
+                placeholder="What is this Planet about? Shown on Browse for Public Planets..."
+              />
+            </div>
+          </div>
+
           <div class="dash-visibility-grid">
             <article class="dash-vis-card is-private">
               <div class="dash-vis-head">

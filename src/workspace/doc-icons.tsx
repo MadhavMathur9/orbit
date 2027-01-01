@@ -121,7 +121,27 @@ export const BoardSpaceIcon = makeIcon(13, <><rect x="3" y="3" width="8" height=
 export const KickUserIcon = makeIcon(13, <><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><path d="m17 8 5 5M22 8l-5 5" /></>);
 
 /* Google Docs Parity & Nebula AI Icons */
-export const SparklesIcon = makeIcon(14, <><circle cx="12" cy="12" r="3.2" /><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-28 12 12)" /></>);
+export const NebulaLogoIcon = makeIcon(
+  14,
+  <>
+    <path
+      d="M12 2.4L14.1 9.9L21.6 12L14.1 14.1L12 21.6L9.9 14.1L2.4 12L9.9 9.9Z"
+      fill="currentColor"
+      stroke="none"
+    />
+    <ellipse
+      cx="12"
+      cy="12"
+      rx="9.8"
+      ry="4.1"
+      transform="rotate(-30 12 12)"
+      strokeWidth="1.5"
+      opacity="0.72"
+    />
+    <circle cx="18.6" cy="5.6" r="1.25" fill="currentColor" stroke="none" />
+  </>
+);
+export const SparklesIcon = NebulaLogoIcon;
 export const CommentIcon = makeIcon(14, <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 13h5" /></>);
 export const HistoryIcon = makeIcon(14, <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>);
 export const PaintRollerIcon = makeIcon(14, <><rect x="3" y="3" width="14" height="6" rx="1.5" /><path d="M17 6h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-7v3" /><rect x="10" y="15" width="4" height="6" rx="1" /></>);

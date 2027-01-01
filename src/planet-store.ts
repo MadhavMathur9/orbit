@@ -67,7 +67,58 @@ const IDENTITY_KEY = "orbit_local_identity";
 const REGISTRY_KEY = "orbit_planets_registry";
 const REPORTS_KEY = "orbit_moderation_reports";
 const SEED_VERSION_KEY = "orbit_seed_version";
+const EXPIRED_SLUGS_KEY = "orbit_expired_ephemeral_slugs";
 const CURRENT_SEED_VERSION = "3";
+export const EPHEMERAL_TTL_MS = 15 * 60 * 1000;
+
+const locallyExpiredSlugs = new Set<string>();
+
+function loadExpiredSlugSet(): Set<string> {
+  try {
+    const raw = sessionStorage.getItem(EXPIRED_SLUGS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw) as unknown;
+      if (Array.isArray(arr)) {
+        for (const s of arr) {
+          if (typeof s === "string") locallyExpiredSlugs.add(s);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return locallyExpiredSlugs;
+}
+
+function recordExpiredSlug(slug: string): void {
+  locallyExpiredSlugs.add(slug);
+  try {
+    sessionStorage.setItem(EXPIRED_SLUGS_KEY, JSON.stringify(Array.from(locallyExpiredSlugs).slice(-60)));
+  } catch {
+    // ignore
+  }
+}
+
+export function deletePlanetIndexedDb(slug: string): void {
+  try {
+    indexedDB.deleteDatabase(`orbit-planet-${slug}`);
+  } catch {
+    // ignore
+  }
+}
+
+export function wasPlanetLocallyExpired(slug: string): boolean {
+  return loadExpiredSlugSet().has(slug);
+}
+
+export function clearExpiredSlugFlag(slug: string): void {
+  locallyExpiredSlugs.delete(slug);
+  try {
+    sessionStorage.setItem(EXPIRED_SLUGS_KEY, JSON.stringify(Array.from(locallyExpiredSlugs).slice(-60)));
+  } catch {
+    // ignore
+  }
+}
 
 const LEGACY_EXAMPLE_SLUGS = new Set([
   "distributed-systems",
@@ -190,7 +241,42 @@ function loadRegistryMap(): Record<string, PlanetRecord> {
     }
   }
 
+  // Auto-purge ephemeral planets idle longer than EPHEMERAL_TTL_MS (15 minutes)
+  const now = Date.now();
+  let purgedAny = false;
+  for (const [slug, rec] of Object.entries(map)) {
+    if (!rec || rec.lifecycle === "persistent") continue;
+    const lastSeen = rec.updatedAt || rec.createdAt || 0;
+    if (lastSeen > 0 && now - lastSeen > EPHEMERAL_TTL_MS) {
+      delete map[slug];
+      recordExpiredSlug(slug);
+      deletePlanetIndexedDb(slug);
+      purgedAny = true;
+    }
+  }
+  if (purgedAny) {
+    try {
+      localStorage.setItem(REGISTRY_KEY, JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  }
+
   return map;
+}
+
+export function purgeExpiredEphemeralPlanets(): string[] {
+  const before = new Set(loadExpiredSlugSet());
+  loadRegistryMap();
+  return Array.from(locallyExpiredSlugs).filter((s) => !before.has(s));
+}
+
+export function touchPlanetActivity(slug: string): void {
+  const map = loadRegistryMap();
+  const existing = map[slug];
+  if (!existing) return;
+  map[slug] = { ...existing, updatedAt: Date.now() };
+  saveRegistryMap(map);
 }
 
 function saveRegistryMap(map: Record<string, PlanetRecord>): void {
@@ -215,6 +301,7 @@ export function ensurePlanetForSlug(slug: string, ownerHandle: string | null = n
 export function createPlanet(opts?: {
   slug?: string;
   title?: string;
+  description?: string;
   visibility?: PlanetVisibility;
   category?: PlanetCategory;
   ownerHandle?: string | null;
@@ -227,9 +314,12 @@ export function createPlanet(opts?: {
 
   let slug = (opts?.slug || randomPlanetSlug()).trim().toLowerCase().replace(/[^a-z0-9-_]/g, "");
   if (!slug) slug = randomPlanetSlug();
+  clearExpiredSlugFlag(slug);
 
   const visibility = opts?.visibility || "private";
-  const description = "Collaborative Orbit Planet with shared docs, whiteboard, chat, voice, and music.";
+  const description =
+    (opts?.description || "").trim().slice(0, 320) ||
+    "Collaborative Orbit Planet with shared docs, whiteboard, chat, voice, and music.";
   const record: PlanetRecord = {
     slug,
     title: (opts?.title || "").trim() || `Planet ${slug.toUpperCase()}`,

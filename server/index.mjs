@@ -568,10 +568,29 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
         return;
       }
 
-      const planetMatch = pathname.match(/^\/api\/planets\/([a-z0-9_-]{1,64})(?:\/(checkpoint|report))?$/);
+      const planetMatch = pathname.match(/^\/api\/planets\/([a-z0-9_-]{1,64})(?:\/(checkpoint|report|alive))?$/);
       if (planetMatch) {
         const slug = planetMatch[1];
         const action = planetMatch[2] || "";
+
+        if (action === "alive" && req.method === "GET") {
+          const activeRoom = rooms.get(slug);
+          const liveCounts = await redis.getActiveRoomCounts();
+          const activePeers = Math.max(activeRoom?.peers.size || 0, liveCounts[slug] || 0);
+          const dbPlanet = await postgres.getPlanetBySlug(slug);
+          const isDbAlive =
+            Boolean(dbPlanet) &&
+            (dbPlanet.lifecycle === "persistent" ||
+              Date.now() - (dbPlanet.updatedAt || 0) <= GRACE_MS);
+          const alive = Boolean(activeRoom) || activePeers > 0 || isDbAlive;
+          sendJson(res, 200, {
+            ok: true,
+            alive,
+            activePeers,
+            lifecycle: dbPlanet?.lifecycle || (activeRoom ? "ephemeral" : "none"),
+          });
+          return;
+        }
 
         if (!action && req.method === "GET") {
           const planet = await postgres.getPlanetBySlug(slug);

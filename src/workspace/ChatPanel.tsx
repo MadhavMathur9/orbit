@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { generateBoardDrawing, isBoardDrawPrompt } from "./board-ai.ts";
-import { CloseIcon, MicOffIcon, SparklesIcon, VoiceIcon } from "./doc-icons.tsx";
+import { CloseIcon, MicOffIcon, NebulaLogoIcon, VoiceIcon } from "./doc-icons.tsx";
 import type { ChatExportEntry } from "./export-import.ts";
 import { streamGeminiResponse } from "./gemini-client.ts";
 import { markdownToRichHtml } from "./markdown-render.ts";
 import { FlipChevron, ReasoningScroll, TextMorph } from "./motion-primitives.tsx";
+import { NebulaOrbIndicator } from "./NebulaOrbIndicator.tsx";
 import { buildRoomContextPacket, recordRoomAiTurn } from "./room-context.ts";
 import type { PeerPresence } from "./sync-client.ts";
 import type { VoiceState } from "./voice-engine.ts";
@@ -49,7 +50,7 @@ interface ChatPanelProps {
 const loggedJoinDocs = new WeakSet<Y.Doc>();
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|@[a-zA-Z0-9_-]{2,24})/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return <strong key={idx}>{part.slice(2, -2)}</strong>;
@@ -59,6 +60,14 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return <code key={idx}>{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith("@") && part.length > 2) {
+      const isNebula = /^@(nebula|gemini)$/i.test(part);
+      return (
+        <span key={idx} className={`ws-chat-mention ${isNebula ? "is-nebula" : ""}`}>
+          {part}
+        </span>
+      );
     }
     return part;
   });
@@ -97,6 +106,10 @@ export function ChatPanel({
   const [geminiActive, setGeminiActive] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionStart, setMentionStart] = useState<number>(-1);
+  const [mentionIndex, setMentionIndex] = useState<number>(0);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     onAiStreamingChange?.(aiBusy);
@@ -397,6 +410,62 @@ export function ChatPanel({
     }
   };
 
+  const mentionCandidates = (() => {
+    if (mentionQuery === null) return [];
+    const q = mentionQuery.toLowerCase();
+    const list: Array<{ handle: string; label: string; meta: string; isAi?: boolean; inVoice?: boolean }> = [
+      { handle: "nebula", label: "Nebula", meta: "AI · Doc, Board & Chat", isAi: true },
+    ];
+    const seen = new Set<string>(["nebula"]);
+    for (const p of peers) {
+      const clean = (p.callsign || "").trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({
+        handle: clean,
+        label: clean,
+        meta: clean === callsign ? "You" : p.inVoice ? "In voice" : "In room",
+        inVoice: p.inVoice,
+      });
+    }
+    return list.filter(
+      (item) => !q || item.handle.toLowerCase().includes(q) || item.label.toLowerCase().includes(q)
+    );
+  })();
+
+  const syncMentionState = (value: string, caret: number | null): void => {
+    const pos = caret ?? value.length;
+    const before = value.slice(0, pos);
+    const match = before.match(/(?:^|\s)@([a-zA-Z0-9_-]{0,24})$/);
+    if (match) {
+      setMentionQuery(match[1]);
+      setMentionStart(pos - match[1].length - 1);
+      setMentionIndex(0);
+    } else {
+      setMentionQuery(null);
+      setMentionStart(-1);
+    }
+  };
+
+  const applyMentionSelection = (handle: string): void => {
+    const input = chatInputRef.current;
+    const caret = input?.selectionStart ?? draft.length;
+    const start = mentionStart >= 0 ? mentionStart : draft.lastIndexOf("@");
+    if (start < 0) return;
+    const nextText = `${draft.slice(0, start)}@${handle} ${draft.slice(caret)}`;
+    setDraft(nextText);
+    setMentionQuery(null);
+    setMentionStart(-1);
+    window.requestAnimationFrame(() => {
+      if (!input) return;
+      input.focus();
+      const nextCaret = start + handle.length + 2;
+      input.setSelectionRange(nextCaret, nextCaret);
+    });
+  };
+
   const voicePeers = peers.filter((p) => p.inVoice);
 
   return (
@@ -526,12 +595,19 @@ export function ChatPanel({
                   </div>
                 )}
                 <div className="ws-chat-meta-row">
-                  <span className="ws-chat-sender">{m.sender}</span>
-                  {m.isAi && (
-                    <span className={`ws-ai-badge ${m.text === "Thinking..." ? "is-hue-active" : ""}`}>
-                      <SparklesIcon size={9} />
-                      <span>NEBULA</span>
+                  {m.isAi ? (
+                    <span
+                      className={`ws-chat-nebula-id ${
+                        m.text === "Thinking..." || m.text === "Drawing on Spatial Board..."
+                          ? "is-working"
+                          : ""
+                      }`}
+                    >
+                      <NebulaLogoIcon size={13} />
+                      <span>Nebula</span>
                     </span>
+                  ) : (
+                    <span className="ws-chat-sender">{m.sender}</span>
                   )}
                   <span className="ws-chat-time">
                     {new Date(m.ts).toLocaleTimeString([], {
@@ -571,13 +647,19 @@ export function ChatPanel({
                       }
                       aria-expanded={Boolean(expandedThoughts[m.id])}
                     >
-                      <span
-                        className={`ws-thinking-dot ${
+                      <NebulaOrbIndicator
+                        active={
                           m.text === "Thinking..." || m.text === "Drawing on Spatial Board..."
-                            ? "is-hue-active"
-                            : ""
-                        }`}
-                        aria-hidden="true"
+                        }
+                        mode={m.text === "Drawing on Spatial Board..." ? "working" : "reasoning"}
+                        size={17}
+                        label={
+                          m.text === "Drawing on Spatial Board..."
+                            ? "Nebula designing diagram"
+                            : m.text === "Thinking..."
+                              ? "Nebula thinking"
+                              : undefined
+                        }
                       />
                       <span
                         className={`ws-thinking-label ${
@@ -665,6 +747,36 @@ export function ChatPanel({
         </div>
       )}
 
+      {mentionQuery !== null && mentionCandidates.length > 0 && !readOnly && (
+        <div className="ws-mention-menu" role="listbox" aria-label="Mention Nebula or participant">
+          {mentionCandidates.map((item, idx) => (
+            <button
+              key={item.handle}
+              type="button"
+              role="option"
+              aria-selected={idx === mentionIndex}
+              className={`ws-mention-item ${idx === mentionIndex ? "is-selected" : ""} ${
+                item.isAi ? "is-ai" : ""
+              }`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyMentionSelection(item.handle);
+              }}
+            >
+              <span className="ws-mention-icon" aria-hidden="true">
+                {item.isAi ? (
+                  <NebulaLogoIcon size={13} />
+                ) : (
+                  <span className={`ws-mention-dot ${item.inVoice ? "is-voice" : ""}`} />
+                )}
+              </span>
+              <span className="ws-mention-label">@{item.label}</span>
+              <span className="ws-mention-meta">{item.meta}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <form className="ws-chat-form" onSubmit={sendMessage}>
         <button
           type="button"
@@ -678,9 +790,10 @@ export function ChatPanel({
           }
           aria-pressed={geminiActive}
         >
-          <SparklesIcon size={12} />
+          <NebulaLogoIcon size={13} />
         </button>
         <input
+          ref={chatInputRef}
           type="text"
           className="ws-chat-input"
           placeholder={
@@ -688,11 +801,46 @@ export function ChatPanel({
               ? "Read-only published snapshot"
               : geminiActive
                 ? "Ask Nebula (Doc + Board + Chat aware)..."
-                : "Message room or @nebula..."
+                : "Message room or type @ to mention..."
           }
           value={draft}
           disabled={readOnly}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            syncMentionState(e.target.value, e.target.selectionStart);
+          }}
+          onKeyDown={(e) => {
+            if (mentionQuery !== null && mentionCandidates.length > 0) {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setMentionIndex((i) => (i + 1) % mentionCandidates.length);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setMentionIndex((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length);
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                const picked = mentionCandidates[mentionIndex] || mentionCandidates[0];
+                if (picked) applyMentionSelection(picked.handle);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setMentionQuery(null);
+                setMentionStart(-1);
+                return;
+              }
+            }
+          }}
+          onBlur={() => {
+            window.setTimeout(() => {
+              setMentionQuery(null);
+              setMentionStart(-1);
+            }, 120);
+          }}
         />
         <button type="submit" className="ws-chat-send-btn" disabled={readOnly || !draft.trim()}>
           {geminiActive ? "Ask" : "Send"}

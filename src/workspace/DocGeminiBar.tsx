@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
-import { CloseIcon, SparklesIcon } from "./doc-icons.tsx";
+import { CloseIcon, NebulaLogoIcon } from "./doc-icons.tsx";
+import { NebulaOrbIndicator } from "./NebulaOrbIndicator.tsx";
 import {
   FlipChevron,
   ReasoningScroll,
@@ -205,7 +206,7 @@ export function DocGeminiBar({
       <div className="ws-gemini-head">
         <div className="ws-gemini-title-row">
           <span className={`ws-ai-badge ${streaming ? "is-hue-active" : ""}`}>
-            <SparklesIcon size={11} />
+            <NebulaLogoIcon size={12} />
             <span>NEBULA DOCS</span>
           </span>
           <span className="ws-context-pill" title="Contextualized with live Document, Spatial Board, Chat & Session Memory">
@@ -313,7 +314,12 @@ export function DocGeminiBar({
             onClick={() => setThoughtOpen((v) => !v)}
             aria-expanded={thoughtOpen}
           >
-            <span className={`ws-thinking-dot ${streaming && !output ? "is-hue-active" : ""}`} aria-hidden="true" />
+            <NebulaOrbIndicator
+              active={streaming && !output}
+              mode="reasoning"
+              size={17}
+              label={streaming && !output ? "Nebula thinking" : undefined}
+            />
             <span className={`ws-thinking-label ${streaming && !output ? "is-hue-active" : ""}`}>
               <TextMorph
                 text={
