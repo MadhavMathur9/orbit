@@ -137,7 +137,7 @@ export function WorkspaceApp({
   const [planet, setPlanet] = useState<PlanetRecord>(initialPlanet);
   const [callsign, setCallsign] = useState<string>(() => getLocalIdentity().callsign);
   const [layout, setLayout] = useState<SavedLayoutPrefs>(() => loadLayoutPrefs());
-  const [mobileTab, setMobileTab] = useState<PanelId | "music">("doc");
+  const [mobileTab, setMobileTab] = useState<PanelId>("doc");
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth <= 860);
 
   const [connMode, setConnMode] = useState<ConnectionMode>("p2p-local");
@@ -1837,7 +1837,6 @@ export function WorkspaceApp({
                 {mobileTab === "doc" && renderDocPanel()}
                 {mobileTab === "board" && renderBoardPanel()}
                 {mobileTab === "chat" && renderChatPanel(false)}
-                {mobileTab === "music" && <MusicPanel isMobileSheet {...sharedMusicProps} />}
               </section>
             ) : layout.preset === "custom" ? (
               <CustomWorkspaceStage
@@ -1879,14 +1878,14 @@ export function WorkspaceApp({
       </div>
 
       <nav className="ws-mobile-tabs" aria-label="Mobile workspace tools">
-        {(["doc", "board", "chat", "music"] as const).map((tab) => (
+        {(["doc", "board", "chat"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
             className={`ws-mobile-tab ${mobileTab === tab ? "is-active" : ""}`}
             onClick={() => setMobileTab(tab)}
           >
-            {tab === "doc" ? "Doc" : tab === "board" ? "Board" : tab === "chat" ? "Chat" : "Music"}
+            {tab === "doc" ? "Doc" : tab === "board" ? "Board" : "Chat"}
           </button>
         ))}
       </nav>

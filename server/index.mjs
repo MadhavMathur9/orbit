@@ -495,6 +495,42 @@ export async function startOrbitServer({ port = PORT, host = HOST } = {}) {
         if (!calledNext) return;
       }
 
+      // 2b. WebRTC ICE / Dynamic Ephemeral TURN Credentials (RFC 5766 HMAC-SHA1)
+      if (pathname === "/api/voice/ice-servers" && req.method === "GET") {
+        const rl = await redis.checkRateLimit(`ice:${getClientIp(req)}`, 30, 60);
+        if (!rl.allowed) {
+          sendJson(res, 429, { ok: false, code: "ORBIT_RATE_LIMITED", traceId });
+          return;
+        }
+        const iceServers = [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:stun.cloudflare.com:3478" },
+        ];
+        const turnHost = (process.env.TURN_HOST || "").trim();
+        const turnSecret = (process.env.TURN_SHARED_SECRET || "").trim();
+        const turnPort = Number(process.env.TURN_PORT || 3478);
+        if (turnHost && turnSecret) {
+          const ttlSec = 3600;
+          const username = `${Math.floor(Date.now() / 1000) + ttlSec}:orbit`;
+          const credential = crypto
+            .createHmac("sha1", turnSecret)
+            .update(username)
+            .digest("base64");
+          iceServers.push({
+            urls: [
+              `turn:${turnHost}:${turnPort}?transport=udp`,
+              `turn:${turnHost}:${turnPort}?transport=tcp`,
+            ],
+            username,
+            credential,
+          });
+        }
+        res.setHeader("Cache-Control", "no-store");
+        sendJson(res, 200, { ok: true, iceServers, turnEnabled: Boolean(turnHost && turnSecret) });
+        return;
+      }
+
       // 3. Explore & Planets REST APIs
       if (pathname === "/api/explore" && req.method === "GET") {
         const q = parsedUrl.searchParams.get("q") || "";

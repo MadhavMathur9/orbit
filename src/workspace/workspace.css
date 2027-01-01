@@ -7405,3 +7405,29 @@ html[data-theme="light"] .ws-vis-about-input {
   border-color: #cbd5e1;
   color: #0f172a;
 }
+
+/* ── Light Mode Voice Bar Calibration ── */
+html[data-theme="light"] .ws-chat-voice-bar {
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+html[data-theme="light"] .ws-chat-voice-bar .ws-mono-meta {
+  background: transparent;
+  color: #334155;
+}
+html[data-theme="light"] .ws-voice-chip {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+html[data-theme="light"] .ws-voice-chip.is-speaking {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+html[data-theme="light"] .ws-voice-join-btn.is-muted {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.06);
+}

@@ -16,15 +16,12 @@ export interface VoiceState {
 
 type VoiceListener = (state: VoiceState) => void;
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun2.l.google.com:19302" },
-    { urls: "stun:stun.cloudflare.com:3478" },
-  ],
-  iceCandidatePoolSize: 4,
-};
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" },
+  { urls: "stun:stun.cloudflare.com:3478" },
+];
 
 interface WebAudioFallbackNode {
   source: MediaStreamAudioSourceNode;
@@ -52,8 +49,13 @@ export class OrbitVoiceEngine {
   private remoteStreams = new Map<string, MediaStream>();
   private fallbackNodes = new Map<string, WebAudioFallbackNode>();
   private pendingIce = new Map<string, RTCIceCandidateInit[]>();
+  private deferredSignals: RtcSignalMessage[] = [];
   private makingOffer = new Set<string>();
   private iceRestarted = new Set<string>();
+  private iceServers: RTCIceServer[] = DEFAULT_ICE_SERVERS;
+  private iceFetchedAt = 0;
+  private joining = false;
+  private watchdogTimer = 0;
   private audioCtx: AudioContext | null = null;
   private playbackCtx: AudioContext | null = null;
   private vadTimer = 0;
@@ -135,11 +137,29 @@ export class OrbitVoiceEngine {
     }
   }
 
+  private async refreshIceServers(): Promise<void> {
+    if (Date.now() - this.iceFetchedAt < 30 * 60 * 1000 && this.iceFetchedAt > 0) return;
+    try {
+      const res = await fetch("/api/voice/ice-servers");
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; iceServers?: RTCIceServer[]; turnEnabled?: boolean };
+      if (data.ok && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+        this.iceServers = data.iceServers;
+        this.iceFetchedAt = Date.now();
+        recordBreadcrumb("voice-ice", `Loaded ${data.iceServers.length} ICE servers (TURN=${Boolean(data.turnEnabled)})`);
+      }
+    } catch {
+      // Keep default STUN servers
+    }
+  }
+
   async joinVoice(deviceId?: string): Promise<void> {
     // Unlock playback AudioContext synchronously inside user click/tap gesture before any await
     this.unlockPlaybackContext();
+    this.joining = true;
     recordBreadcrumb("voice", "Joining voice call");
 
+    const icePromise = this.refreshIceServers();
     let stream: MediaStream | null = null;
     let listenOnly = false;
     let statusNote = "Voice live";
@@ -175,6 +195,9 @@ export class OrbitVoiceEngine {
       }
     }
 
+    await icePromise;
+    this.joining = false;
+
     this.patchState({
       joined: true,
       listenOnly,
@@ -195,15 +218,48 @@ export class OrbitVoiceEngine {
       }
     }
 
+    // Flush any WebRTC offers/ICE that arrived while user was approving mic permission
+    if (this.deferredSignals.length > 0) {
+      const queued = this.deferredSignals.splice(0, this.deferredSignals.length);
+      for (const sig of queued) {
+        void this.handleRtcSignal(sig);
+      }
+    }
+
     // Negotiate with all existing voice peers
     for (const peer of this.sync.peers) {
       if (peer.peerId !== this.sync.localPeerId && peer.inVoice) {
         await this.connectPeer(peer.peerId);
       }
     }
+
+    // Watchdog: recover any peer stuck in new/disconnected/failed state
+    window.clearInterval(this.watchdogTimer);
+    this.watchdogTimer = window.setInterval(() => {
+      if (!this.state.joined) return;
+      for (const peer of this.sync.peers) {
+        if (peer.peerId === this.sync.localPeerId || !peer.inVoice) continue;
+        const pc = this.pcs.get(peer.peerId);
+        if (!pc) {
+          if (this.sync.localPeerId < peer.peerId) {
+            void this.connectPeer(peer.peerId);
+          }
+          continue;
+        }
+        if (
+          (pc.iceConnectionState === "failed" || pc.iceConnectionState === "disconnected") &&
+          this.sync.localPeerId < peer.peerId
+        ) {
+          void this.renegotiatePeer(peer.peerId, pc, true);
+        }
+      }
+    }, 5000);
   }
 
   leaveVoice(): void {
+    this.joining = false;
+    this.deferredSignals = [];
+    window.clearInterval(this.watchdogTimer);
     window.clearInterval(this.vadTimer);
     if (this.localStream) {
       for (const t of this.localStream.getTracks()) t.stop();
@@ -437,7 +493,10 @@ export class OrbitVoiceEngine {
     let pc = this.pcs.get(remoteId);
     if (pc) return pc;
 
-    pc = new RTCPeerConnection(RTC_CONFIG);
+    pc = new RTCPeerConnection({
+      iceServers: this.iceServers,
+      iceCandidatePoolSize: 4,
+    });
     this.pcs.set(remoteId, pc);
     this.attachLocalTracks(pc);
 
@@ -557,7 +616,12 @@ export class OrbitVoiceEngine {
   }
 
   private async handleRtcSignal(msg: RtcSignalMessage): Promise<void> {
-    if (!this.state.joined) return;
+    if (!this.state.joined) {
+      if (this.joining && this.deferredSignals.length < 40) {
+        this.deferredSignals.push(msg);
+      }
+      return;
+    }
     const pc = this.ensurePeerConnection(msg.from);
     try {
       if (msg.type === "rtc-offer") {
